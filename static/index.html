@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width,initial-scale=1.0" name="viewport"/>
+  <title>
+   Nexus — Everything you need
+  </title>
+  <link href="https://fonts.googleapis.com" rel="preconnect"/>
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:wght@700;800&amp;display=swap" rel="stylesheet"/>
+  <link href="/static/style.css" rel="stylesheet"/>
+ </head>
+ <body>
+  <header>
+   <a class="brand" href="#">
+    nexus
+    <span>
+     °
+    </span>
+   </a>
+   <div class="search">
+    <span>
+     ⌕
+    </span>
+    <input id="searchInput" placeholder="Search products, brands and more"/>
+   </div>
+   <button class="account" id="accountButton" onclick="openAuth()">
+    Hello, sign in
+    <br/>
+    <b>
+     My Account
+    </b>
+   </button>
+   <button class="cart-toggle" onclick="toggleCart()">
+    🛍️
+    <b>
+     Cart
+    </b>
+    <i id="cartCount">
+     0
+    </i>
+   </button>
+  </header>
+  <nav>
+   <a class="active" href="#">
+    Home
+   </a>
+   <a href="#shop">
+    Shop
+   </a>
+   <a href="#deals">
+    Nexus Deals
+   </a>
+   <a href="#">
+    New
+            Arrivals
+   </a>
+   <a href="#">
+    Support
+   </a>
+   <span>
+    Free delivery on orders over ₹999
+   </span>
+  </nav>
+  <main>
+   <section class="hero">
+    <div>
+     <p class="eyebrow">
+      THE NEXUS EDIT
+     </p>
+     <h1>
+      Good things,
+      <br/>
+      <em>
+       well chosen.
+      </em>
+     </h1>
+     <p>
+      Everyday essentials and extraordinary finds,
+      <br/>
+      picked with a little more care.
+     </p>
+     <a class="primary" href="#shop">
+      Explore collection
+      <b>
+       →
+      </b>
+     </a>
+    </div>
+    <div class="hero-art">
+     <div class="circle">
+     </div>
+     <img alt="Featured sneaker" src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&amp;fit=crop&amp;w=900&amp;q=85"/>
+     <p>
+      CURATED FOR YOU
+     </p>
+    </div>
+   </section>
+   <section class="benefits">
+    <div>
+     ✦
+     <b>
+      Thoughtfully selected
+     </b>
+     <small>
+      Quality products, always
+     </small>
+    </div>
+    <div>
+     ◈
+     <b>
+      Easy returns
+     </b>
+     <small>
+      7-day simple returns
+     </small>
+    </div>
+    <div>
+     ♧
+     <b>
+      Safe checkout
+     </b>
+     <small>
+      Your payment, protected
+     </small>
+    </div>
+    <div>
+     ✈
+     <b>
+      Fast delivery
+     </b>
+     <small>
+      Across India
+     </small>
+    </div>
+   </section>
+   <section class="products-section" id="shop">
+    <div class="section-heading">
+     <div>
+      <p class="eyebrow">
+       SHOP THE EDIT
+      </p>
+      <h2>
+       Find your next favorite
+      </h2>
+     </div>
+     <div class="categories" id="categories">
+     </div>
+    </div>
+    <div class="grid" id="products">
+    </div>
+   </section>
+  </main>
+  <aside class="cart" id="cart">
+   <div class="cart-head">
+    <h2>
+     Your bag
+    </h2>
+    <button onclick="toggleCart()">
+     ×
+    </button>
+   </div>
+   <div id="cartItems">
+   </div>
+   <div class="cart-bottom">
+    <div>
+     <span>
+      Total
+     </span>
+     <strong id="total">
+      ₹0
+     </strong>
+    </div>
+    <button class="primary checkout" onclick="checkout()">
+     Secure checkout →
+    </button>
+   </div>
+  </aside>
+  <div id="shade" onclick="toggleCart()">
+  </div>
+  <div class="modal" id="paymentModal">
+   <div class="modal-card">
+    <button class="close" onclick="closePayment()">
+     ×
+    </button>
+    <div class="payment-icon">
+     ✓
+    </div>
+    <p class="eyebrow">
+     NEXUS PAY
+    </p>
+    <h2>
+     Payment approved!
+    </h2>
+    <p id="paymentText">
+     Your order is confirmed.
+    </p>
+    <button class="primary" onclick="closePayment()">
+     Continue
+                shopping
+    </button>
+   </div>
+  </div>
+  <div class="notification-stack" id="notificationStack" aria-live="polite"></div>
+  <button class="ai-fab" onclick="toggleAI()">
+   <span>
+    ✦
+   </span>
+   <b>
+    Ask Nexus
+   </b>
+  </button>
+  <section class="ai-box" id="aiBox">
+   <div class="ai-head">
+    <div>
+     <span>
+      ✦
+     </span>
+     <b>
+      Nexus Assistant
+     </b>
+     <small>
+      Online now
+     </small>
+    </div>
+    <button onclick="toggleAI()">
+     ×
+    </button>
+   </div>
+   <div class="chat" id="chat">
+    <p class="bot">
+     Hi! I’m your Nexus shopping assistant. What are you looking for today?
+    </p>
+   </div>
+   <form onsubmit="askAI(event)">
+    <input id="aiInput" placeholder="Ask about products..."/>
+    <button>
+     ↑
+    </button>
+   </form>
+  </section>
+  <div class="modal" id="authModal">
+   <div class="auth-card">
+    <button class="close" onclick="closeAuth()">
+     ×
+    </button>
+    <p class="eyebrow">
+     WELCOME TO NEXUS
+    </p>
+    <h2 id="authTitle">
+     Sign in
+    </h2>
+    <p id="authHint">
+     Access your orders, cart and shopping assistant.
+    </p>
+    <form id="authForm" onsubmit="submitAuth(event)">
+     <label>
+      Your ID
+      <input id="authId" minlength="3" placeholder="Enter your ID" required=""/>
+     </label>
+     <label>
+      Password
+      <input id="authPassword" minlength="4" placeholder="Enter your password" required="" type="password"/>
+     </label>
+     <p class="auth-error" id="authError">
+     </p>
+     <button class="primary" id="authSubmit">
+      Sign in →
+     </button>
+    </form>
+    <button class="switch-auth" id="switchAuth" onclick="switchAuth()">
+     New to Nexus? Create an account
+    </button>
+   </div>
+  </div>
+  <div class="admin-panel" id="adminPanel">
+   <div>
+    <p class="eyebrow">
+     OWNER ACCESS
+    </p>
+    <h2>
+     Nexus control room
+    </h2>
+    <p>
+     Create another secure owner account. Your assistant has owner-only order tools.
+    </p>
+   </div>
+   <form onsubmit="createAdmin(event)">
+    <input id="newAdminId" minlength="3" placeholder="New admin ID" required=""/>
+    <input id="newAdminPass" minlength="4" placeholder="New admin password" required="" type="password"/>
+    <button class="primary">
+     Create admin →
+    </button>
+   </form>
+   <p id="adminResult">
+   </p>
+  </div>
+  <section class="ops-dashboard" id="opsDashboard">
+   <div class="ops-head">
+    <div>
+     <p class="eyebrow">
+      OWNER OPERATIONS
+     </p>
+     <h2>
+      Order &amp; AI dashboard
+     </h2>
+    </div>
+    <button onclick="loadAdminData()">
+     Refresh
+    </button>
+   </div>
+   <div class="ops-grid">
+    <article>
+     <h3>
+      Order monitoring
+     </h3>
+     <div class="data-rows" id="monitoringRows">
+     </div>
+    </article>
+    <article class="knowledge-card">
+     <div class="knowledge-title">
+      <div>
+       <span>
+        ✦
+       </span>
+       <h3>
+        RAG knowledge
+       </h3>
+      </div>
+      <small>
+       Upload UTF-8 .txt files for your agent
+      </small>
+     </div>
+     <form class="upload-zone" onsubmit="uploadKnowledge(event)">
+      <input accept=".txt,text/plain" id="knowledgeUpload" required="" type="file"/>
+      <label for="knowledgeUpload">
+       <b>
+        Choose a .txt file
+       </b>
+       <span id="uploadName">
+        No file selected
+       </span>
+      </label>
+      <button class="primary">
+       Upload to knowledge
+      </button>
+     </form>
+     <div class="todo-list" id="knowledgeRows">
+     </div>
+    </article>
+   </div>
+   <article class="logs">
+    <div class="log-head">
+     <h3>
+      Agent activity logs
+     </h3>
+     <button onclick="downloadLogs()">
+      ⇩ Download CSV
+     </button>
+    </div>
+    <div class="data-rows" id="agentLogs">
+    </div>
+   </article>
+  </section>
+  <script src="/static/app.js">
+  </script>
+ </body>
+</html>

@@ -1,0 +1,5 @@
+Nexus return policy: eligible unused products can be returned within 7 days of delivery. Ask for the order ID before resolving an order-specific complaint.
+
+Order tracking currently reads the local orders CSV. Google Sheets tracking will be connected later. Status changes create website notifications.
+
+If the user cannot be helped, escalate the case to a human support specialist.

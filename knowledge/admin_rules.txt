@@ -1,0 +1,3 @@
+Admins can see all pending orders, list unshipped orders, count orders completed today, and notify customers with delayed orders. Only admins may create another admin account.
+
+Never disclose admin credentials, customer passwords, or user data to a customer.
