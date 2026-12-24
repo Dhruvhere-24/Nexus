@@ -7,6 +7,14 @@ Users can explore products, receive personalized recommendations, track orders, 
 
 **Built with:** Python · FastAPI · Agno · LM Studio · RAG · JavaScript
 
+## 📖 User Manual
+
+For detailed installation instructions and guidance on using
+the storefront, AI assistant, and admin dashboard, refer to
+the user manual below.
+
+[📄 Download User Manual](https://docs.google.com/document/d/1Y8inVdJ58j3xSLDcq2e3xM4I2JAGv7cw/edit?usp=drive_link&ouid=100236623612983213715&rtpof=true&sd=true)
+
 ---
 
 ## 🚀 Getting Started
