@@ -1,2 +1,94 @@
 user_id,role,query,reply,source,created_at
 user123,user,hi,Hello! How can I assist you today?,Agno + LM Studio,2026-12-22T18:09:15.586681+00:00
+user123,user,hello,Hello! How can I help you today?,Agno + LM Studio,2026-12-23T10:35:08.037387+00:00
+user123,user,can tell me my order ID ?,Please provide me with your order ID so I can assist you further.,Agno + LM Studio,2026-12-23T10:35:35.816622+00:00
+user123,user,order ID : ORD792745 ka status kya hai?,"Order ID **ORD792745** की स्थिति यह है: **स्टॉक का इंतज़ार कर रहा है (Waiting for stock)**।
+
+यह आखिरी बार **23-12-2026 को 10:36:00 AM** को अपडेट हुआ था।",Agno + LM Studio,2026-12-23T10:36:37.711012+00:00
+user123,user,plz answer in hinglish,Sure! Main ab aage se aapko Hinglish mein hi jawab dunga/dungi. Aap aur kya jaanna chahte hain?,Agno + LM Studio,2026-12-23T10:37:06.305040+00:00
+user123,user,order ID : ORD792745 ka status kya hai?,"Order ID **ORD792745** की स्थिति यह है: **स्टॉक का इंतज़ार कर रहा है (Waiting for stock)**।
+
+यह आखिरी बार **23-12-2026 को 10:36:00 AM** को अपडेट हुआ था।",Agno + LM Studio,2026-12-23T10:37:26.534486+00:00
+user123,user,now i Want refund me now,Please provide me with your order ID so I can process the refund for you.,Agno + LM Studio,2026-12-23T10:38:11.992769+00:00
+user123,user,ORD792745 order ID i this Now give me refund,Please provide the reason why you are requesting a refund for order ID **ORD792745**.,Agno + LM Studio,2026-12-23T10:38:47.955744+00:00
+user123,user,"it is taking to long, to conform item","I understand your frustration about the delay. The current status for order **ORD792745** is still **Waiting for stock**.
+
+Is there anything else I can help you with regarding this order, or would you like me to escalate this issue to a human support specialist?",Agno + LM Studio,2026-12-23T10:39:42.060738+00:00
+user123,user,yes add for escalate for getting human support,"I have escalated your request for support regarding order **ORD792745**.
+
+To proceed with the refund escalation to a human specialist, please provide your Order ID again if you still wish to pursue the refund.",Agno + LM Studio,2026-12-23T10:40:43.929394+00:00
+user123,user,ORD792745 this is ID escalated the requst,"I see you are referring to order ID **ORD792745**.
+
+How can I assist you further regarding this escalation or your order?",Agno + LM Studio,2026-12-23T10:42:19.541584+00:00
+user123,user,how can u help me ?,"I can help you with tracking your orders, processing refunds, escalating issues, or recommending products.
+
+How can I assist you right now? For example, are you still looking for an update on order **ORD792745**?",Agno + LM Studio,2026-12-23T10:48:03.461513+00:00
+user123,user,"I have solved it Thank you, Now I want you convesesation in hinglish only",Theek hai! Ab se main aapse Hinglish mein baat karunga/karungi. 😊,Agno + LM Studio,2026-12-23T10:49:29.457026+00:00
+user123,user,I want hand wear under 50k can you list them,"I am sorry, but I do not have the ability to browse or list products based on categories or prices. I can only assist you with tasks related to order tracking, refunds, and resolving specific complaints using the tools I have access to.",Agno + LM Studio,2026-12-23T10:54:28.009817+00:00
+user123,user,how can u help me ?,"I am a Nexus assistant and can help you with tasks related to your orders, product recommendations, and resolving complaints.
+
+For example, I can:
+*   Track your order status.
+*   Notify you when your order status changes.
+*   Process refund requests.
+*   Help you resolve specific issues or complaints regarding an order.
+*   Recommend products based on your preferences.
+
+How can I assist you today?",Agno + LM Studio,2026-12-23T10:58:55.141818+00:00
+user123,user,tell me the same things in hindi,"मैं एक नेक्सस सहायक हूँ और मैं आपके ऑर्डर, उत्पाद सिफारिशों और शिकायतों को हल करने से संबंधित कार्यों में आपकी सहायता कर सकता हूँ।
+
+उदाहरण के लिए, मैं यह सब कर सकता हूँ:
+*   आपके ऑर्डर की स्थिति ट्रैक करना।
+*   आपके ऑर्डर की स्थिति बदलने पर आपको सूचित करना।
+*   रिफंड अनुरोध संसाधित करना।
+*   किसी ऑर्डर से संबंधित विशिष्ट मुद्दों या शिकायतों को हल करने में आपकी मदद करना।
+*   आपकी प्राथमिकताओं के आधार पर उत्पादों की सिफारिश करना।
+
+मैं आज आपकी कैसे सहायता कर सकता हूँ?",Agno + LM Studio,2026-12-23T10:59:26.692127+00:00
+user123,user,now tell me same things in hinglish,"Main ek Nexus assistant hoon aur main aapke orders, product recommendations, aur complaints ko solve karne se related tasks mein aapki help kar sakta hoon.
+
+For example, main yeh sab kar sakta hoon:
+*   Aapka order status **track** karna.
+*   Aapko **notify** karna jab order ki status change ho.
+*   **Refund requests** process karna.
+*   Order se related kisi specific issue ya complaint ko **resolve** karne mein help karna.
+*   Aapki preferences ke base par **products recommend** karna.
+
+Aap aaj mujhe kya help chahte hain?",Agno + LM Studio,2026-12-23T10:59:55.326060+00:00
+user123,user,mere ko under 50k koi bata,"Please tell me what you are referring to. Are you looking for product recommendations, order information, or something else? I need a little more context to assist you better.",Agno + LM Studio,2026-12-23T11:00:49.331735+00:00
+user123,user,product joki under 50k ho,"Please tell me what kind of products you are interested in (e.g., mobile, laptop, audio, etc.) so I can give you some recommendations! I can help you find products based on your preferences.",Agno + LM Studio,2026-12-23T11:01:39.029498+00:00
+user123,user,laptops,"Based on your interest in **laptops**, I recommend a **65W GaN Dual USB-C Charger**.
+
+To give you the best laptop recommendations under ₹50,000, could you please tell me a little more about what you are looking for? For example:
+
+1.  **What is your primary use** (e.g., general work, gaming, graphic design, basic use)?
+2.  **Are there any specific brands** you prefer?
+3.  **What kind of specifications** are important to you (e.g., RAM size, processor)?",Agno + LM Studio,2026-12-23T11:02:00.872815+00:00
+user123,user,ORD477709 this order ID now tell the status of it,"The status for order ID **ORD477709** is: **Waiting for stock**.
+
+Last updated: 2026-12-23T10:57:10.707259+00:00.",Agno + LM Studio,2026-12-23T11:02:54.626807+00:00
+admin123,admin,what is the monitoring status of products ?,"The current monitoring status for your orders is as follows:
+
+*   **ORD990166:** Delivered
+*   **ORD250546:** Dispatch
+*   **ORD792745:** Shipping
+*   **ORD540908:** Waiting for stock
+*   **ORD593630:** Shipping
+*   **ORD477709:** Shipping
+
+If you need a more detailed status for a specific order, please provide the order ID.",Agno + LM Studio,2026-12-23T11:07:42.823055+00:00
+admin123,admin,can add new Knowledge in RAG area,"I can help you save new knowledge using the available tools.
+
+If you want to add new knowledge, please use the `save_knowledge_file` tool. You will need to provide the **filename** and the **content** you wish to add.
+
+How would you like to proceed?",Agno + LM Studio,2026-12-23T11:08:38.576292+00:00
+admin123,admin,agent logs me abhi kya chal raha hai top 2 show karo,"आपके एजेंट लॉग्स के अनुसार, वर्तमान में शीर्ष 2 ऑर्डर की स्थिति निम्नलिखित है:
+
+1. **ORD990166:** Delivered (डिलीवर हो गया)
+2. **ORD250546:** Dispatch (डिस्पैच हो रहा है)",Agno + LM Studio,2026-12-23T11:09:33.632804+00:00
+admin123,admin,ye same baat hinglish batao,"Haan, main aapko wohi baat Hinglish mein bataata hoon.
+
+Agent logs ke hisaab se, abhi top 2 orders ki status yeh hai:
+
+1. **ORD990166:** Delivered (Delivery ho chuki hai)
+2. **ORD250546:** Dispatch (Dispatch ho raha hai)",Agno + LM Studio,2026-12-23T11:10:05.057556+00:00

@@ -1,2 +1,8 @@
 user_id,message,created_at,is_read
-user123,Order ORD990166 is confirmed.,2026-12-22T18:08:52.312281+00:00,false
+user123,Order ORD990166 is confirmed.,2026-12-22T18:08:52.312281+00:00,true
+user123,Order ORD250546 is confirmed.,2026-12-23T10:34:29.933114+00:00,true
+user123,Order ORD792745 is confirmed.,2026-12-23T10:36:00.605431+00:00,true
+user123,Order ORD540908 is confirmed.,2026-12-23T10:46:55.575084+00:00,true
+user123,Order ORD593630 is confirmed.,2026-12-23T10:53:18.390916+00:00,true
+user123,Order ORD477709 is confirmed.,2026-12-23T10:57:10.708026+00:00,true
+user123,Order ORD801523 is confirmed.,2026-12-23T13:41:46.276170+00:00,true

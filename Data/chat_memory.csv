@@ -1,1 +1,48 @@
 user_id,user_message,assistant_reply,created_at
+user123,now tell me same things in hinglish,"Main ek Nexus assistant hoon aur main aapke orders, product recommendations, aur complaints ko solve karne se related tasks mein aapki help kar sakta hoon.
+
+For example, main yeh sab kar sakta hoon:
+*   Aapka order status **track** karna.
+*   Aapko **notify** karna jab order ki status change ho.
+*   **Refund requests** process karna.
+*   Order se related kisi specific issue ya complaint ko **resolve** karne mein help karna.
+*   Aapki preferences ke base par **products recommend** karna.
+
+Aap aaj mujhe kya help chahte hain?",2026-12-23T10:59:55.327725+00:00
+user123,mere ko under 50k koi bata,"Please tell me what you are referring to. Are you looking for product recommendations, order information, or something else? I need a little more context to assist you better.",2026-12-23T11:00:49.333012+00:00
+user123,product joki under 50k ho,"Please tell me what kind of products you are interested in (e.g., mobile, laptop, audio, etc.) so I can give you some recommendations! I can help you find products based on your preferences.",2026-12-23T11:01:39.031617+00:00
+user123,laptops,"Based on your interest in **laptops**, I recommend a **65W GaN Dual USB-C Charger**.
+
+To give you the best laptop recommendations under ₹50,000, could you please tell me a little more about what you are looking for? For example:
+
+1.  **What is your primary use** (e.g., general work, gaming, graphic design, basic use)?
+2.  **Are there any specific brands** you prefer?
+3.  **What kind of specifications** are important to you (e.g., RAM size, processor)?",2026-12-23T11:02:00.874416+00:00
+user123,ORD477709 this order ID now tell the status of it,"The status for order ID **ORD477709** is: **Waiting for stock**.
+
+Last updated: 2026-12-23T10:57:10.707259+00:00.",2026-12-23T11:02:54.627850+00:00
+admin123,what is the monitoring status of products ?,"The current monitoring status for your orders is as follows:
+
+*   **ORD990166:** Delivered
+*   **ORD250546:** Dispatch
+*   **ORD792745:** Shipping
+*   **ORD540908:** Waiting for stock
+*   **ORD593630:** Shipping
+*   **ORD477709:** Shipping
+
+If you need a more detailed status for a specific order, please provide the order ID.",2026-12-23T11:07:42.824247+00:00
+admin123,can add new Knowledge in RAG area,"I can help you save new knowledge using the available tools.
+
+If you want to add new knowledge, please use the `save_knowledge_file` tool. You will need to provide the **filename** and the **content** you wish to add.
+
+How would you like to proceed?",2026-12-23T11:08:38.577533+00:00
+admin123,agent logs me abhi kya chal raha hai top 2 show karo,"आपके एजेंट लॉग्स के अनुसार, वर्तमान में शीर्ष 2 ऑर्डर की स्थिति निम्नलिखित है:
+
+1. **ORD990166:** Delivered (डिलीवर हो गया)
+2. **ORD250546:** Dispatch (डिस्पैच हो रहा है)",2026-12-23T11:09:33.633699+00:00
+admin123,ye same baat hinglish batao,"Haan, main aapko wohi baat Hinglish mein bataata hoon.
+
+Agent logs ke hisaab se, abhi top 2 orders ki status yeh hai:
+
+1. **ORD990166:** Delivered (Delivery ho chuki hai)
+2. **ORD250546:** Dispatch (Dispatch ho raha hai)",2026-12-23T11:10:05.058609+00:00
