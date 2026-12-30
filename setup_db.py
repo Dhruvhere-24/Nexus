@@ -11,6 +11,7 @@ from sqlalchemy import create_engine
 def root_engine(name):
     return create_engine(
         "mysql+pymysql://",
+        hide_parameters=True,
         creator=lambda: pymysql.connect(
             host="127.0.0.1",
             user="root",

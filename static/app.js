@@ -6,9 +6,19 @@ localStorage.removeItem('nexus-session');
 let session = null;
 
 async function api(url, options = {}) {
-    const response = await fetch(url, {
-        ...options, headers: { ...options.headers, 'X-Nexus': '1' }
-    });
+    let response;
+    try {
+        response = await fetch(url, {
+            ...options, headers: { ...options.headers, 'X-Nexus': '1' }
+        });
+        if (response.status >= 500 ||
+            (response.headers?.get && !response.headers.get('content-type')?.includes('application/json'))) {
+            throw new Error();
+        }
+    } catch {
+        const detail = 'Service unavailable. Check order status before retrying.';
+        return {ok: false, status: 503, json: async () => ({detail, message: detail})};
+    }
     if (response.status === 401 && session) {
         session = null;
         location.reload();
@@ -35,8 +45,13 @@ if (assistantMarkdown) {
 function appendChat(chat, role, message) {
     const bubble = document.createElement(role === 'bot' ? 'div' : 'p');
     bubble.className = role;
-    if (role === 'bot' && assistantMarkdown) {
-        bubble.innerHTML = assistantMarkdown.render(String(message));
+    if (role === 'bot' && assistantMarkdown && globalThis.DOMPurify?.isSupported) {
+        bubble.innerHTML = DOMPurify.sanitize(assistantMarkdown.render(String(message)), {
+            ALLOWED_TAGS: ['p','a','br','hr','em','strong','s','pre','code','blockquote',
+                'ol','ul','li','h1','h2','h3','h4','h5','h6','table','thead','tbody','tr','th','td'],
+            ALLOWED_ATTR: ['href','rel','target','start'],
+            ALLOW_DATA_ATTR: false
+        });
     } else {
         bubble.textContent = message;
     }
@@ -71,6 +86,7 @@ async function load() {
     const current = await api('/api/auth/session');
     if (current.ok) session = await current.json();
     const response = await api('/api/products');
+    if (!response.ok) return alert((await response.json()).detail);
     products = await response.json();
     cart = cart.flatMap(({product_id, qty}) => {
         const product = products.find(p => p.product_id === product_id);
@@ -83,6 +99,15 @@ async function load() {
     renderSession();
 }
 
+function imageUrl(value) {
+    try {
+        const url = new URL(value);
+        if (url.origin === 'https://images.unsplash.com' && !url.username && !url.password)
+            return url.origin + url.pathname;
+    } catch {}
+    return '/static/missing.svg';
+}
+
 function renderSession() {
     const accountButton = document.querySelector('#accountButton');
     const adminPanel = document.querySelector('#adminPanel');
@@ -90,7 +115,10 @@ function renderSession() {
     const isAdmin = session && session.role === 'admin';
 
     if (session) {
-        accountButton.innerHTML = `Hello, ${escapeHtml(session.user_id)}<br><b>My Account · Sign out</b>`;
+        accountButton.textContent = 'Hello, ' + session.user_id;
+        const label = document.createElement('b');
+        label.textContent = 'My Account · Sign out';
+        accountButton.append(document.createElement('br'), label);
         accountButton.onclick = logout;
         adminPanel.style.display = isAdmin ? 'flex' : 'none';
         opsDashboard.style.display = isAdmin ? 'block' : 'none';
@@ -112,12 +140,13 @@ function renderSession() {
 function renderCategories() {
     const categories = document.querySelector('#categories');
 
-    categories.innerHTML = Object.entries(categoryNames)
-        .map(([id, name]) => {
-            const selectedClass = category === id ? 'selected' : '';
-            return `<button class="${selectedClass}" onclick="setCategory('${id}')">${name}</button>`;
-        })
-        .join('');
+    categories.replaceChildren(...Object.entries(categoryNames).map(([id, name]) => {
+        const button = document.createElement('button');
+        button.className = category === id ? 'selected' : '';
+        button.textContent = name;
+        button.addEventListener('click', () => setCategory(id));
+        return button;
+    }));
 }
 
 function setCategory(id) {
@@ -146,7 +175,7 @@ function renderProducts() {
                     <article class="product">
                         <div class="product-img">
                             <img
-                                src="${escapeHtml(product.image_url)}?auto=format&fit=crop&w=500&q=80"
+                                src="${escapeHtml(imageUrl(product.image_url))}?auto=format&fit=crop&w=500&q=80"
                                 alt="${escapeHtml(product.product_name)}"
                             >
                         </div>
@@ -179,6 +208,23 @@ function add(id) {
     renderCart();
 }
 
+function applyCartAddition({product_id, stock}) {
+    const product = products.find(p => p.product_id === product_id);
+    const current = cart.find(p => p.product_id === product_id);
+    if (!product || !Number.isInteger(stock) || stock <= (current?.qty || 0)) return false;
+    const previous = cart;
+    cart = current ? cart.map(item => item === current ? {...item, qty:item.qty+1} : item)
+                   : [...cart, {...product, qty:1}];
+    try {
+        saveCart();
+    } catch {
+        cart = previous;
+        return false;
+    }
+    renderCart();
+    return true;
+}
+
 function saveCart() {
     localStorage.setItem('nexus-cart', JSON.stringify(cart));
 }
@@ -199,7 +245,7 @@ function renderCart() {
                   (item) => `
                     <div class="cart-item">
                         <img
-                            src="${escapeHtml(item.image_url)}?auto=format&fit=crop&w=150&q=70"
+                            src="${escapeHtml(imageUrl(item.image_url))}?auto=format&fit=crop&w=150&q=70"
                             alt="${escapeHtml(item.product_name)}"
                         >
                         <div>
@@ -240,10 +286,22 @@ async function checkout() {
         0
     );
 
+    const items = cart.map(({product_id, qty}) => ({product_id, qty}));
+    const signature = JSON.stringify([session.user_id, items, total]);
+    let pending;
+    try {
+        pending = JSON.parse(localStorage.getItem('nexus-pending'));
+    } catch {
+        localStorage.removeItem('nexus-pending');
+    }
+    if (pending?.signature !== signature) {
+        pending = {signature, id: crypto.randomUUID()};
+        localStorage.setItem('nexus-pending', JSON.stringify(pending));
+    }
     const response = await api('/api/checkout', {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ items: cart, total })
+        body: JSON.stringify({ items, total: total.toFixed(2), request_id: pending.id })
     });
 
     const data = await response.json();
@@ -253,6 +311,7 @@ async function checkout() {
         return;
     }
 
+    localStorage.removeItem('nexus-pending');
     document.querySelector('#paymentText').textContent =
         `Order ${data.order_id} · Transaction ${data.transaction_id} is successful.`;
     document.querySelector('#paymentModal').classList.add('show');
@@ -347,58 +406,69 @@ async function createAdmin(event) {
     }
 }
 
-async function loadAdminData() {
-    if (!session || session.role !== 'admin') {
-        return;
-    }
+let ordersCache = [], logsCache = [];
+let loadingAdmin = false;
 
-    const endpoints = [
-        '/api/admin/monitoring',
-        '/api/admin/knowledge',
-        '/api/admin/agent-logs'
-    ];
-
-    const [monitoring, knowledge, logs] = await Promise.all(
-        endpoints.map((endpoint) =>
-            api(endpoint, { headers: headers() }).then((response) => response.json())
-        )
-    );
-
-    renderMonitoring(monitoring);
-    renderKnowledge(knowledge);
-    renderAgentLogs(logs);
+function localDate(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('en-IN', {
+        day:'numeric', month:'short', hour:'numeric', minute:'2-digit'
+    });
 }
 
-function renderMonitoring(monitoring) {
-    document.querySelector('#monitoringRows').innerHTML = monitoring.length
-        ? monitoring
-              .map(
-                  (order) => `
-                    <div class="data-row">
-                        <b>${escapeHtml(order.order_id)}</b>
-                        <small>${escapeHtml(order.user_id)} · ${escapeHtml(order.updated_at)}</small>
-                        <select data-action="setOrderStatus" data-key="${escapeHtml(order.order_id)}">
-                            ${[
-                                'Shipping',
-                                'Out of stock',
-                                'Waiting for stock',
-                                'Dispatch',
-                                'Delivered'
-                            ]
-                                .map(
-                                    (status) => `
-                                        <option ${status === order.status ? 'selected' : ''}>
-                                            ${status}
-                                        </option>
-                                    `
-                                )
-                                .join('')}
-                        </select>
-                    </div>
-                `
-              )
-              .join('')
-        : '<div class="data-row">No orders yet.</div>';
+async function loadAdminData(ordersOnly = false) {
+    if (session?.role !== 'admin' || (ordersOnly && loadingAdmin)) return;
+    loadingAdmin = true;
+    const notice = document.querySelector('#adminNotice');
+    async function read(name) {
+        const response = await api('/api/admin/' + name);
+        if (!response.ok) throw new Error(name);
+        return response.json();
+    }
+    try {
+        ordersCache = await read('monitoring');
+        filterOrders();
+        document.querySelector('#lastSync').textContent = 'MariaDB - Updated ' + new Date().toLocaleTimeString();
+        if (!ordersOnly) {
+            const [files, logs] = await Promise.all([read('knowledge'), read('agent-logs')]);
+            renderKnowledge(files);
+            logsCache = logs;
+            filterLogs();
+            notice.textContent = '';
+        }
+    } catch {
+        notice.textContent = 'Could not refresh dashboard. Please retry.';
+    } finally {
+        loadingAdmin = false;
+    }
+}
+
+setInterval(() => {
+    if (session?.role === 'admin' && !document.hidden && !document.activeElement.closest('#monitoringRows')) {
+        loadAdminData(true);
+    }
+}, 15000);
+
+function filterOrders() {
+    const query = document.querySelector('#orderSearch').value.trim().toLowerCase();
+    const status = document.querySelector('#orderFilter').value;
+    const rows = ordersCache.filter(o => (!status || o.status === status)
+        && (o.order_id + ' ' + o.user_id).toLowerCase().includes(query));
+    document.querySelector('#orderCount').textContent = rows.length + ' of ' + ordersCache.length;
+    renderMonitoring(rows);
+}
+
+function renderMonitoring(rows) {
+    const statuses = ['Shipping', 'Out of stock', 'Waiting for stock', 'Dispatch', 'Delivered'];
+    document.querySelector('#monitoringRows').innerHTML = rows.map(order => `
+        <div class="order-line">
+            <div><b>${escapeHtml(order.order_id)}</b>
+            <small>${escapeHtml(order.user_id)} &middot; ${localDate(order.updated_at)}</small></div>
+            <select data-action="setOrderStatus" aria-label="Status of ${escapeHtml(order.order_id)}"
+                    data-key="${escapeHtml(order.order_id)}" data-status="${escapeHtml(order.status)}">
+                ${statuses.map(status => `<option ${status === order.status ? 'selected' : ''}>${status}</option>`).join('')}
+            </select>
+        </div>`).join('') || '<p class="empty-list">No matching orders.</p>';
 }
 
 function renderKnowledge(knowledge) {
@@ -430,21 +500,33 @@ function renderKnowledge(knowledge) {
         : '<div class="knowledge-empty">No knowledge files yet.</div>';
 }
 
+function filterLogs() {
+    const query = document.querySelector('#logSearch').value.trim().toLowerCase();
+    const role = document.querySelector('#logFilter').value;
+    renderAgentLogs(logsCache.filter(log => (!role || log.role === role) &&
+        [log.user_id,log.query,log.reply,log.source].join(' ').toLowerCase().includes(query)));
+}
+
 function renderAgentLogs(logs) {
-    document.querySelector('#agentLogs').innerHTML = logs.length
-        ? logs
-              .map(
-                  (log) => `
-                    <div class="data-row">
-                        <b>${escapeHtml(log.role)} · ${escapeHtml(log.user_id)}</b>
-                        <small>${escapeHtml(log.created_at)}</small>
-                        <br>Q: ${escapeHtml(log.query)}
-                        <br>A: ${escapeHtml(log.reply)}
-                    </div>
-                `
-              )
-              .join('')
-        : '<div class="data-row">No agent activity yet.</div>';
+    document.querySelector('#agentLogs').innerHTML = logs.map(log => `
+        <details class="activity-line">
+            <summary><span>${escapeHtml(log.user_id)}<small>${escapeHtml(log.role)}</small></span>
+              <b>${escapeHtml(log.query)}</b><small>${escapeHtml(log.source || '')}</small>
+              <time>${localDate(log.created_at)}</time></summary>
+            <div><strong>Question</strong><p>${escapeHtml(log.query)}</p>
+            <strong>Assistant</strong><p>${escapeHtml(log.reply)}</p></div>
+        </details>`).join('') || '<p class="empty-list">No matching activity.</p>';
+}
+
+async function syncIndex() {
+    const status = document.querySelector('#indexStatus');
+    status.textContent = 'Updating ChromaDB...';
+    try {
+        const response = await api('/api/admin/knowledge/sync', {method:'POST'});
+        status.textContent = (await response.json()).message || 'Index sync failed.';
+    } catch {
+        status.textContent = 'Index sync failed. Please retry.';
+    }
 }
 
 async function uploadKnowledge(event) {
@@ -460,6 +542,8 @@ async function uploadKnowledge(event) {
     const form = new FormData();
     form.append('file', file);
 
+    const progress = document.querySelector('#indexStatus');
+    progress.textContent = 'Uploading and indexing...';
     const response = await api('/api/admin/knowledge/upload', {
         method: 'POST',
 
@@ -469,10 +553,11 @@ async function uploadKnowledge(event) {
     const data = await response.json();
 
     if (!response.ok) {
-        alert(data.detail || 'Upload failed.');
+        progress.textContent = data.detail || 'Upload failed.';
         return;
     }
 
+    progress.textContent = data.message;
     event.target.reset();
     document.querySelector('#uploadName').textContent = 'No file selected';
     loadAdminData();
@@ -493,29 +578,6 @@ async function setOrderStatus(id, status) {
     loadAdminData();
 }
 
-async function saveKnowledge(event) {
-    event.preventDefault();
-
-    const response = await api('/api/admin/knowledge', {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify({
-            filename: document.querySelector('#knowledgeFile').value,
-            content: document.querySelector('#knowledgeContent').value
-        })
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-        alert(data.detail);
-        return;
-    }
-
-    event.target.reset();
-    loadAdminData();
-}
-
 async function deleteKnowledge(name) {
     if (!confirm(`Delete ${name}?`)) {
         return;
@@ -529,11 +591,8 @@ async function deleteKnowledge(name) {
         }
     );
 
-    if (!response.ok) {
-        const data = await response.json();
-        alert(data.detail);
-    }
-
+    const result = await response.json();
+    document.querySelector('#indexStatus').textContent = result.message || result.detail;
     loadAdminData();
 }
 
@@ -574,7 +633,11 @@ async function askAI(event) {
             ? data.reply
             : data.detail || 'I could not process that request.';
 
-        appendChat(chat, 'bot', reply);
+        if (response.ok && data.cart_add && !applyCartAddition(data.cart_add)) {
+            appendChat(chat, 'bot', 'I could not add this item. Please check your cart and available stock.');
+        } else {
+            appendChat(chat, 'bot', reply);
+        }
     } catch {
         appendChat(chat, 'bot', 'I cannot reach the Nexus assistant right now. Please try again.');
     }
@@ -642,11 +705,12 @@ function showNotification(message) {
         <span class="web-notification-icon">✦</span>
         <div>
             <b>Order update</b>
-            <p>${escapeHtml(message)}</p>
+            <p></p>
         </div>
         <button aria-label="Dismiss notification">×</button>
     `;
 
+    toast.querySelector("p").textContent = message;
     const dismiss = () => toast.remove();
     toast.querySelector('button').addEventListener('click', dismiss);
     stack.appendChild(toast);
@@ -683,5 +747,29 @@ document.addEventListener('change', ({target}) => {
         setOrderStatus(target.dataset.key, target.value);
     }
 });
+
+for (const [event, handler] of [
+    ['change', filterLogs],
+    ['change', filterOrders],
+    ['click', checkout],
+    ['click', closeAuth],
+    ['click', closePayment],
+    ['click', downloadLogs],
+    ['click', loadAdminData],
+    ['click', switchAuth],
+    ['click', syncIndex],
+    ['click', toggleAI],
+    ['click', toggleCart],
+    ['input', filterLogs],
+    ['input', filterOrders],
+    ['submit', askAI],
+    ['submit', createAdmin],
+    ['submit', submitAuth],
+    ['submit', uploadKnowledge],
+]) {
+    for (const node of document.querySelectorAll('[data-' + event + '="' + handler.name + '"]')) {
+        node.addEventListener(event, (e) => event === 'submit' ? handler(e) : handler());
+    }
+}
 
 load();

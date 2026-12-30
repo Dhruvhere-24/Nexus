@@ -25,7 +25,17 @@ config = dotenv_values(
     ROOT / (".env.test" if os.getenv("NEXUS_TEST") == "1" else ".env")
 )
 engine = create_engine(
-    config["DATABASE_URL"], pool_pre_ping=True, pool_recycle=1800, hide_parameters=True
+    config["DATABASE_URL"],
+    pool_pre_ping=True,
+    pool_recycle=1800,
+    hide_parameters=True,
+    pool_timeout=5,
+    connect_args={
+        "connect_timeout": 5,
+        "read_timeout": 10,
+        "write_timeout": 10,
+        "init_command": "SET SESSION innodb_lock_wait_timeout=5",
+    },
 )
 transaction = sessionmaker(engine).begin
 metadata = MetaData()

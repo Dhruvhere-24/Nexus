@@ -1,3 +1,4 @@
+from inspect import signature
 import logging
 import re
 from functools import wraps
@@ -7,12 +8,62 @@ from sqlalchemy import select
 import database as d
 
 
+USER_READ = {"recommend_products", "track_order"}
+USER_WRITE = {"add_to_cart", "follow_up", "request_refund"}
+ADMIN_READ = {
+    "pending_orders",
+    "unshipped_orders",
+    "completed_today",
+    "order_status_dashboard",
+    "list_knowledge_files",
+}
+ADMIN_WRITE = {"notify_delayed_customers", "update_order_status"}
+
+
 def audited(fn):
+    spec = signature(fn)
+
     @wraps(fn)
     def run(self, *args, **kwargs):
         outcome = "error"
         try:
+            name = fn.__name__
+            role = d.rows(
+                select(d.accounts.c.role).where(d.accounts.c.user_id == self.user_id)
+            )
+            allowed = USER_READ | USER_WRITE
+            if role and role[0]["role"] == "admin":
+                allowed |= ADMIN_READ | ADMIN_WRITE
+            if (
+                not role
+                or role[0]["role"] not in {"user", "admin"}
+                or name not in allowed
+            ):
+                outcome = "denied"
+                return "Access denied."
+            outcome = "invalid"
+            try:
+                bound = spec.bind(self, *args, **kwargs)
+            except TypeError:
+                return "Invalid arguments."
+            for key, value in bound.arguments.items():
+                if key == "self":
+                    continue
+                if (
+                    not isinstance(value, str)
+                    or not value.strip()
+                    or len(value) > 4000
+                    or "\x00" in value
+                ):
+                    return "Invalid arguments."
+                if key == "order_id" and not re.fullmatch(
+                    r"ORD[0-9]{1,32}", value, re.I
+                ):
+                    return "Invalid order ID."
+            outcome = "error"
             result = fn(self, *args, **kwargs)
+            if not isinstance(result, str) or not result.strip() or len(result) > 16000:
+                raise ValueError("Invalid result")
             outcome = "denied" if result.startswith("Order not found") else "ok"
             return result
         except Exception as exc:
@@ -40,6 +91,92 @@ def audited(fn):
 class UserTools:
     def __init__(self, user_id):
         self.user_id = user_id
+
+    cart_action = None
+
+    def last_turn(self):
+        m = d.memory
+        rows = d.rows(
+            select(m.c.assistant_reply, m.c.user_message)
+            .where(m.c.user_id == self.user_id)
+            .order_by(m.c.id.desc())
+            .limit(1)
+        )
+        return rows[0] if rows else {}
+
+    @staticmethod
+    def name_tokens(text):
+        text = re.sub(
+            r"\b(i phone|one plus|mac book|air pods|i pad|red mi)\b",
+            lambda m: m[0].replace(" ", ""),
+            text.casefold(),
+        )
+        return set(re.findall(r"[a-z]+|\d+", text))
+
+    def shopping_command(self, message):
+        text = message.lower()
+        if re.search(
+            r"\b(pay|paying|payments?|checkout|check out|place (?:my |the |an )?order|buy now|purchase now|order (?:kar|kr|karo)|paise (?:bhej|de)|upi|bhugtan)\b",
+            text,
+        ):
+            return (
+                "For your security, I can't make payments or place orders. "
+                "Please review your cart and complete checkout yourself. Thank you!"
+            )
+        action = re.search(r"\b(add|daal|dal|daalo|dalo|put|rakho|jodo|jod)\b", text)
+        cart = re.search(r"\b(cart|basket|bag)\b", text)
+        if not action or not (cart or re.search(r"\badd\b", text)):
+            previous = self.last_turn().get("assistant_reply", "")
+            if not previous.startswith("Which product should I add?") or "?" in text:
+                return None
+            # Accept a bare product name immediately after a clarification.
+            if not any(
+                self.name_tokens(text)
+                <= self.name_tokens(p["product_name"] + " " + p["brand"])
+                for p in d.catalog()
+            ):
+                return None
+        if re.search(
+            r"\b(not|don'?t|never|mat|nahi|remove|how|kaise|without|cancel)\b", text
+        ):
+            return "No changes made to your cart."
+        return self.add_to_cart(text)
+
+    @audited
+    def add_to_cart(self, text: str) -> str:
+        """Prepare one catalog item for the signed-in browser's local cart."""
+        catalog = d.catalog()
+        ignored = set(
+            "please pls plz can could would you add to into in the my cart basket bag me mein mai main kar kr karo do de dena dijie dijiye kare kardo krdo kijiye karna hai daal dal daalo dalo put rakho jodo jod ye yeh is ise isko ko wala product item this that it for mujhe mera mere meri ek a an want i kindly now".split()
+        )
+        terms = self.name_tokens(text) - ignored
+        if terms:
+            matches = [
+                p
+                for p in catalog
+                if terms == self.name_tokens(p["product_id"])
+                or terms <= self.name_tokens(p["product_name"] + " " + p["brand"])
+            ]
+        else:
+            context = " ".join(self.last_turn().values()).casefold()
+            matches = [
+                p
+                for p in catalog
+                if p["product_name"].casefold() in context
+                or p["product_id"].lower() in re.findall(r"\w+", context)
+            ]
+        if len(matches) != 1:
+            choices = "\n".join(f"- {p['product_name']}" for p in matches[:6])
+            return "Which product should I add? Just reply with its name or model." + (
+                "\n\n" + choices if choices else " For example, **iPhone 17**."
+            )
+        product = matches[0]
+        if product["stock_quantity"] < 1:
+            return "This item is currently out of stock. Your cart hasn't changed."
+        self.cart_action = dict(
+            product_id=product["product_id"], stock=product["stock_quantity"]
+        )
+        return f"Added **{product['product_name']}** to your cart. You can check it in **Cart**."
 
     @audited
     def recommend_products(self, preference: str) -> str:

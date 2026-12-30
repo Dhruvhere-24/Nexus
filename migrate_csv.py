@@ -1,5 +1,6 @@
 import csv
-import secrets
+import argparse
+from pathlib import Path
 from collections import Counter
 from decimal import Decimal
 
@@ -8,7 +9,6 @@ from sqlalchemy import Numeric, select
 
 import database as d
 
-DEMO_HASH = "5cdccb2b88fc3f07bcb41f299929c70a840e5812f381008e8a0c06be6fcac7c5"
 sources = [
     d.users,
     d.admins,
@@ -19,14 +19,13 @@ sources = [
     d.watchers,
     d.escalations,
     d.memory,
-    d.logs,
 ]
 
 
-def migrate(folder):
+def migrate(folder, tables=None):
     counts = {}
     with d.transaction() as db:
-        for t in sources:
+        for t in tables or sources:
             if db.execute(select(t).limit(1)).first():
                 raise RuntimeError(f"{t.name} already populated. Import cancelled.")
             with (folder / (t.name + ".csv")).open(
@@ -45,11 +44,17 @@ def migrate(folder):
                             role="admin" if t is d.admins else "user",
                         )
                     )
-                    if t is d.admins and row["password_hash"] == DEMO_HASH:
-                        password = secrets.token_urlsafe(20)
-                        if d.engine.url.database != "nexus_store_test":
-                            with (d.ROOT / ".env").open("a", encoding="utf8") as out:
-                                out.write("\nINITIAL_ADMIN_PASSWORD=" + password + "\n")
+                    if t is d.admins:
+                        # Historical admin hashes may have been published.
+                        from getpass import getpass
+
+                        password = getpass(
+                            "New password for imported administrator " + uid + ": "
+                        )
+                        if not 10 <= len(password) <= 256 or password != getpass(
+                            "Confirm: "
+                        ):
+                            raise ValueError("Invalid admin credentials")
                         row["password_hash"] = PasswordHasher().hash(password)
                 for k, v in row.items():
                     if isinstance(t.c[k].type, Numeric):
@@ -68,4 +73,11 @@ def migrate(folder):
 
 
 if __name__ == "__main__":
-    print(migrate(d.ROOT / "Data"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--legacy", type=Path, help="Trusted directory containing all nine CSV files"
+    )
+    args = parser.parse_args()
+    print(
+        migrate(args.legacy) if args.legacy else migrate(d.ROOT / "Data", [d.products])
+    )

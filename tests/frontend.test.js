@@ -1,12 +1,17 @@
-﻿const test = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const source = fs.readFileSync('static/app.js','utf8');
 const element = {addEventListener() {}};
+const {JSDOM} = require('jsdom');
 const page = {
+    URL,
+    DOMPurify: require('../static/vendor/purify.min.js')(new JSDOM('').window),
+    setInterval() {},
     markdownit: require('../static/vendor/markdown-it.min.js'),
     document: {
+        querySelectorAll: () => [],
         querySelector: () => element,
         createElement: () => ({}),
         addEventListener() {}
@@ -61,4 +66,40 @@ test('assistant escapes HTML, blocks unsafe links and avoids remote images', () 
     assert.match(html, /&lt;b&gt;plain/);
     assert.doesNotMatch(html, /<b>|<img|href="javascript:/i);
     assert.match(botReply('[Details](https://example.org)'), /rel="noopener noreferrer"/);
+});
+
+test('cart addition persists only known products within available stock', () => {
+    let saved;
+    page.localStorage.setItem = (key, value) => {saved = JSON.parse(value);};
+    vm.runInNewContext("products = [{product_id:'P001', discount_price:25}]; cart = [];", page);
+    assert.equal(page.applyCartAddition({product_id:'unknown',stock:1}), false);
+    assert.equal(page.applyCartAddition({product_id:'P001',stock:1}), true);
+    assert.equal(saved[0].qty, 1);
+    assert.equal(page.applyCartAddition({product_id:'P001',stock:1}), false);
+    assert.equal(page.applyCartAddition({product_id:'P001',stock:2}), true);
+    assert.equal(saved[0].qty, 2);
+});
+
+test('product image origin is restricted', () => {
+    for (const value of ['data:text/html,x','javascript:alert(1)','https://images.unsplash.com.other.org/a'])
+        assert.equal(page.imageUrl(value), '/static/missing.svg');
+    assert.equal(page.imageUrl('https://images.unsplash.com/photo-1'), 'https://images.unsplash.com/photo-1');
+});
+
+test('service errors do not display exception details', async () => {
+    page.fetch = async () => {throw Error('private');};
+    const response = await page.api('/api/products');
+    assert.equal(response.status, 503);
+    assert.doesNotMatch((await response.json()).detail, /private/);
+});
+
+test('storefront controls work without inline scripts', () => {
+    const window = new JSDOM(fs.readFileSync('static/index.html','utf8'), {
+        url:'https://example.org/', runScripts:'outside-only'
+    }).window;
+    assert.doesNotMatch(window.document.body.innerHTML, /\son\w+=/i);
+    window.eval(source.replace(/\nload\(\);\s*$/, '') + '\nrenderSession(); renderCategories();');
+    window.document.querySelector('[data-click="toggleCart"]').click();
+    assert.ok(window.document.querySelector('#cart').classList.contains('open'));
+    window.close();
 });

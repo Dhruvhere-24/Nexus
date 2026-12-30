@@ -21,7 +21,7 @@ the user manual below.
 
 Start MySQL in XAMPP, then double-click **start_nexus.bat**. Open http://127.0.0.1:8000. Stop the server with Ctrl+C in its terminal. The Python server uses a single worker and binds to the local machine. Apache is optional for phpMyAdmin.
 
-The existing installation has already been migrated. Use the project virtual environment for all commands.
+For a fresh install complete setup below before launching. Existing installations should back up MariaDB and skip the seed import.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m uvicorn main:app --host 127.0.0.1 --port 8000
@@ -29,22 +29,29 @@ The existing installation has already been migrated. Use the project virtual env
 
 ## First installation on another machine
 
-Use Python 3.13 and XAMPP MariaDB. Start MySQL. Set MYSQL_ROOT_PASSWORD in the process environment if your local root account requires a password. Keep .env and .env.test absent until setup creates them.
+Use Python 3.13, Node.js 22 or later with npm, and local MySQL or XAMPP MariaDB on port 3306. Start MySQL. Set MYSQL_ROOT_PASSWORD in the process environment if your local root account requires a password. Keep .env and .env.test absent until setup creates them.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe setup_db.py
 .\.venv\Scripts\python.exe migrate_csv.py
+.\.venv\Scripts\python.exe security.py
 .\.venv\Scripts\python.exe knowledge_base.py
 ```
 
 - setup_db.py runs setup.sql, provisions separate local users and creates the InnoDB schema. The app account has SELECT, INSERT, UPDATE and DELETE rights only on nexus_store. The test account is restricted to nexus_store_test.
-- Back up Data before importing. The one-time importer compares all ten CSV datasets against inserted values in a transaction and refuses a second import. The published demo admin password is replaced during import. Find the new admin123 password in INITIAL_ADMIN_PASSWORD in .env. Store it in your password manager and remove that line. Other legacy passwords upgrade to Argon2 on successful login.
-- New orders store products, quantities, unit prices and transaction IDs. Historical CSV orders lack these fields. Orders retain payment status and monitoring holds delivery status. Payment approval remains a simulation.
-- CSV files are snapshots. Back up MariaDB separately after migration. Keep the original CSVs, backups, vector_db and environment files private. The repository already tracks historical CSVs, including password hashes and conversations. Avoid publishing it with that history.
+- The default import seeds only Data/products.csv. Run security.py locally to choose the first administrator ID and enter a password twice without echo. Further admins are created from an authenticated admin session.
+- For a legacy installation use ` .\.venv\Scripts\python.exe migrate_csv.py --legacy D:\private\Data ` **instead of** the catalog seed and bootstrap. Use a clean schema. Nine CSVs are required, named users, admins, products, orders, monitoring, notifications, follow_ups, escalations and chat_memory. Each admin gets a new password interactively. The importer verifies values and rolls back on mismatch. Only import trusted private data. Replace any exposed user credentials before deployment. No activity CSV is required.
+- Keep environment files private. Setup generates random database passwords. Use .env.example only as a settings reference. For an existing managed installation provide DATABASE_URL in .env and a separate .env.test with its own disposable schema and credentials. Never use the root account for the app. setup_db.py creates missing tables and does not alter existing ones. Review schema drift separately before upgrades.
 - Session cookies expire after eight hours. Set COOKIE_SECURE=1 in .env for HTTPS. Local HTTP uses 0. API writes require the X-Nexus header with value 1 and the same origin. The login and signup limit is ten attempts per minute per IP per process.
 - Check XAMPP network access and root credentials before sharing this machine. The app does not change XAMPP settings.
+
+## Architecture and trust boundaries
+
+The browser serves a same-origin storefront and dashboard from FastAPI. SQLAlchemy Core runs parameterized queries through PyMySQL against InnoDB. Accounts have unique normalized IDs. Sessions, credentials and orders reference accounts. Order items reference orders and products. Checkout locks products in sorted order, verifies quantity and price, then commits stock, lines, order, monitoring and notification together. Payment approval is simulated. The browser persists a request ID for retries. Reuse the same request_id for retries from API clients. A duplicate returns 409. Older clients omitting it have stock checks only.
+
+Argon2 protects new passwords. Valid legacy hashes upgrade on login. Only a digest of the random session token is stored. Login rotates the cookie, logout revokes it and POST /api/auth/password takes current_password and new_password and invalidates every session. Cookies use HttpOnly and SameSite Strict. Behind TLS configure trusted proxy forwarding and COOKIE_SECURE=1. Serve on one origin and preserve Host. The API requires X-Nexus on writes and checks Origin when sent and Fetch Metadata. The CSP permits local scripts, Google Fonts and Unsplash images. Markdown uses markdown-it with HTML and images disabled, HTTP(S) link validation and a DOMPurify tag allowlist.
 
 ## Assistant
 
@@ -52,21 +59,46 @@ LM Studio is optional. The defaults are http://localhost:1235/v1 and google/gemm
 
 | Chat message | Result |
 |---|---|
+| add iPhone 17 to cart | Add one available item to the current browser cart. Only the shopper can check out. |
 | track ORD123 | Check your delivery status |
 | notify me ORD123 | Subscribe to website updates |
 | refund ORD123 | Open a support request for your order |
 | update ORD123 to Delivered | Update shipment status as an admin |
 | notify delayed customers | Send delayed-order notices as an admin |
 
-Replace ORD123 with the real order ID. Admins manage knowledge through the dashboard. Prefix private filenames with admin, for example admin_rules.txt. Other text files are visible to customers. Save UTF-8 text up to 100 KB per upload. Role-specific Chroma collections refresh on the next retrieval. The first model setup needs internet access unless all-MiniLM-L6-v2 is cached. Runtime uses local embeddings with keyword fallback. This English model has limited Hinglish coverage.
+Replace ORD123 with the real order ID. Admins manage knowledge through the dashboard. Prefix private filenames with admin, for example admin_rules.txt. Other text files are visible to customers. Save UTF-8 text up to 100 KB per upload. Upload and delete refresh both role-specific Chroma indexes immediately. Use Sync index to retry after an outage. The first model setup needs internet access unless all-MiniLM-L6-v2 is cached. Runtime uses local embeddings with keyword fallback. This English model has limited Hinglish coverage.
+
+### Retrieval and failure handling
+
+knowledge_base.py downloads the embedding model on first setup and builds persistent Chroma collections in vector_db. Paragraphs are split into overlapping 800-character chunks and deduplicated. Normalized embeddings use cosine distance with separate role collections and metadata filters. RAG_TOP_K defaults to 4 (1 to 20). RAG_MIN_SCORE defaults to 0.32 (0 to 1). Tune on representative questions. An empty or below-threshold search reports missing evidence. Backend errors trigger keyword matching. Keep knowledge files backed up and review them before publication.
+
+Agno gets a JSON question with separate untrusted history and reference fields. Backend rules check the role, arguments and order ownership. Only allowlisted read functions reach the model. A provider error can retry once. The model call waits at most 25 seconds with four concurrent workers. An already-running read can finish after timeout. SQL has connection, socket and row-lock timeouts. Writes are never automatically retried by the assistant. Configure LMSTUDIO_BASE_URL, LMSTUDIO_MODEL and optionally LMSTUDIO_API_KEY for a trusted endpoint. Do not send private conversations to unapproved providers.
+
+Tool outcomes and activity metadata are stored in MariaDB. The dashboard and CSV export omit user IDs and conversation bodies. Chat memory still stores five turns per account for context. Treat this database, old logs and backups as private. Limit access and define retention before serving real customers.
 
 ## Tests
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest -q
+npm ci --ignore-scripts
 node --test tests/frontend.test.js
 ```
 
 The Python suite clears its dedicated nexus_store_test tables before and after each test. Keep that database disposable. Cache the embedding model before running the semantic retrieval test. The frontend tests use Node's built-in test runner.
+
+## Deployment limits and publication
+
+Use one worker for local rate limiting, file locking and embedded Chroma. For public deployment add shared throttling, TLS, request-size limits at the proxy, monitored backups and a privacy review. Model prose can still be wrong. Verify stock, refunds and order state against MariaDB. The strict script policy also blocks the default interactive FastAPI documentation assets. The schema is available at /openapi.json.
+
+Never publish the existing Git history unchanged. Historical account hashes, conversation data and demo credentials must be treated as exposed. Rotate affected credentials and revoke old sessions. Keep a private backup. For a new submission extract the reviewed source-only ZIP into an empty directory, inspect it, then run:
+
+```powershell
+git init
+git add .
+git diff --cached --stat
+git commit -m "Initial Nexus submission"
+```
+
+Do not copy .git or push old branches. For a previously shared repository, coordinate removal with maintainers and collaborators using [GitHub's sensitive-data guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). A new snapshot cannot remove copies already distributed.
 
 **Developed by Dhruv Singh**

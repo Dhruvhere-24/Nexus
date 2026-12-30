@@ -1,5 +1,4 @@
-import csv
-import io
+from fastapi.exceptions import RequestValidationError
 import re
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
@@ -9,7 +8,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+import activity
 import database as d
+import knowledge_base as kb
 from agent_service import respond
 from knowledge_base import KNOWLEDGE, lock
 from orders import Order, checkout, update_status
@@ -22,19 +23,40 @@ app.mount("/static", StaticFiles(directory=d.ROOT / "static"), name="static")
 
 @app.middleware("http")
 async def protect(request: Request, call_next):
+    origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith(
         "/api/"
     ):
-        if request.headers.get("x-nexus") != "1" or request.headers.get(
-            "sec-fetch-site", "same-origin"
-        ) not in ("same-origin", "none"):
-            return JSONResponse({"detail": "Same-origin request required."}, 403)
-    response = await call_next(request)
+        if (
+            (origin is not None and origin != str(request.base_url).rstrip("/"))
+            or request.headers.get("x-nexus") != "1"
+            or request.headers.get("sec-fetch-site", "same-origin")
+            not in ("same-origin", "none")
+        ):
+            return secured(
+                JSONResponse({"detail": "Same-origin request required."}, 403)
+            )
+    return secured(await call_next(request))
+
+
+def secured(response):
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; "
+        "frame-ancestors 'none'; form-action 'self'; img-src 'self' https://images.unsplash.com; "
+        "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com"
+    )
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    if request.url.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "no-store"
     return response
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse({"detail": "Invalid request data."}, 422)
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -70,7 +92,7 @@ def knowledge_path(filename):
     if (
         not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_ .-]{0,100}\.txt", filename)
         or path.is_symlink()
-        or path.is_reserved()
+        or re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *\..*", filename, re.I)
     ):
         raise HTTPException(400, "Only safe .txt knowledge files are allowed.")
     return path
@@ -93,7 +115,27 @@ def save(filename, content):
         raise HTTPException(400, "Use a nonempty UTF-8 file up to 100 KB.")
     with lock:
         path.write_text(content, encoding="utf8")
-    return {"message": f"{filename} saved."}
+        return refresh_vectors(filename, "saved")
+
+
+def refresh_vectors(filename, action):
+    try:
+        kb.refresh()
+        return {
+            "message": f"{filename} {action}. Vector index updated.",
+            "indexed": True,
+        }
+    except Exception:
+        return {
+            "message": f"{filename} {action}. Index unavailable. Retry using Sync index.",
+            "indexed": False,
+        }
+
+
+@app.post("/api/admin/knowledge/sync")
+def sync_index(request: Request):
+    admin_only(request)
+    return refresh_vectors("Knowledge", "synced")
 
 
 @app.post("/api/admin/knowledge")
@@ -119,7 +161,7 @@ def delete_knowledge(filename: str, request: Request):
         if not path.is_file():
             raise HTTPException(404, "Knowledge file not found.")
         path.unlink()
-    return {"message": f"{filename} deleted."}
+        return refresh_vectors(filename, "deleted")
 
 
 @app.get("/api/admin/monitoring")
@@ -137,24 +179,14 @@ def update_monitoring(order_id: str, body: StatusUpdate, request: Request):
 @app.get("/api/admin/agent-logs")
 def agent_logs(request: Request):
     admin_only(request)
-    return d.rows(select(d.logs).order_by(d.logs.c.id.desc()).limit(200))
+    return activity.read()[::-1]
 
 
 @app.get("/api/admin/agent-logs/download")
 def download_agent_logs(request: Request):
     admin_only(request)
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(d.logs.c.keys())
-    for row in d.rows(select(d.logs)):
-        writer.writerow(
-            [
-                "'" + str(v) if str(v).lstrip().startswith(("=", "+", "-", "@")) else v
-                for v in row.values()
-            ]
-        )
     return Response(
-        buffer.getvalue(),
+        activity.export(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=nexus-agent-logs.csv"},
     )

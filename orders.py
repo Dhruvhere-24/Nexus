@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 from decimal import Decimal
 
@@ -14,6 +15,7 @@ class Item(BaseModel):
 
 
 class Order(BaseModel):
+    request_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{16,64}$")
     items: list[Item] = Field(min_length=1, max_length=100)
     total: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
 
@@ -35,8 +37,26 @@ def notify(db, uid, message):
 def checkout(uid, order):
     oid = "ORD" + str(100000000000 + secrets.randbelow(900000000000))
     tx = "NX" + secrets.token_hex(10)
+    if order.request_id:
+        tx = (
+            "NX" + hashlib.sha256(f"{uid}:{order.request_id}".encode()).hexdigest()[:60]
+        )
     now = d.now()
     with d.transaction() as db:
+        if order.request_id:
+            db.execute(
+                select(d.accounts.c.user_id)
+                .where(d.accounts.c.user_id == uid)
+                .with_for_update()
+            )
+            if db.scalar(
+                select(d.orders.c.order_id)
+                .where(d.orders.c.transaction_id == tx)
+                .with_for_update()
+            ):
+                raise HTTPException(
+                    409, "Order already processed. Check notifications."
+                )
         lines = []
         total = Decimal(0)
         seen = set()
@@ -49,8 +69,10 @@ def checkout(uid, order):
                 .first()
             )
             if (
-                pid in seen
+                pid.strip() != pid
+                or pid in seen
                 or not row
+                or row["discount_price"] <= 0
                 or row["is_active"].lower() != "true"
                 or row["stock_quantity"] < item.qty
             ):

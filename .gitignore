@@ -6,3 +6,15 @@ __pycache__/
 .pytest_cache/
 vector_db/
 *.log
+.ruff_cache/
+
+.env.*
+!.env.example
+Data/*.csv
+!Data/products.csv
+*.py[cod]
+*.tmp
+*.bak
+node_modules/
+.coverage
+Nexus-submission.zip

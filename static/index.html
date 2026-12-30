@@ -25,14 +25,14 @@
     </span>
     <input id="searchInput" placeholder="Search products, brands and more"/>
    </div>
-   <button class="account" id="accountButton" onclick="openAuth()">
+   <button class="account" id="accountButton">
     Hello, sign in
     <br/>
     <b>
      My Account
     </b>
    </button>
-   <button class="cart-toggle" onclick="toggleCart()">
+   <button class="cart-toggle" data-click="toggleCart">
     🛍️
     <b>
      Cart
@@ -157,7 +157,7 @@
     <h2>
      Your bag
     </h2>
-    <button onclick="toggleCart()">
+    <button data-click="toggleCart">
      ×
     </button>
    </div>
@@ -172,16 +172,16 @@
       ₹0
      </strong>
     </div>
-    <button class="primary checkout" onclick="checkout()">
+    <button class="primary checkout" data-click="checkout">
      Secure checkout →
     </button>
    </div>
   </aside>
-  <div id="shade" onclick="toggleCart()">
+  <div id="shade" data-click="toggleCart">
   </div>
   <div class="modal" id="paymentModal">
    <div class="modal-card">
-    <button class="close" onclick="closePayment()">
+    <button class="close" data-click="closePayment">
      ×
     </button>
     <div class="payment-icon">
@@ -196,14 +196,14 @@
     <p id="paymentText">
      Your order is confirmed.
     </p>
-    <button class="primary" onclick="closePayment()">
+    <button class="primary" data-click="closePayment">
      Continue
                 shopping
     </button>
    </div>
   </div>
   <div class="notification-stack" id="notificationStack" aria-live="polite"></div>
-  <button class="ai-fab" onclick="toggleAI()">
+  <button class="ai-fab" data-click="toggleAI">
    <span>
     ✦
    </span>
@@ -224,7 +224,7 @@
       Online now
      </small>
     </div>
-    <button onclick="toggleAI()">
+    <button data-click="toggleAI">
      ×
     </button>
    </div>
@@ -233,7 +233,7 @@
      Hi! I’m your Nexus shopping assistant. What are you looking for today?
     </p>
    </div>
-   <form onsubmit="askAI(event)">
+   <form data-submit="askAI">
     <input id="aiInput" placeholder="Ask about products..."/>
     <button>
      ↑
@@ -242,7 +242,7 @@
   </section>
   <div class="modal" id="authModal">
    <div class="auth-card">
-    <button class="close" onclick="closeAuth()">
+    <button class="close" data-click="closeAuth">
      ×
     </button>
     <p class="eyebrow">
@@ -254,7 +254,7 @@
     <p id="authHint">
      Access your orders, cart and shopping assistant.
     </p>
-    <form id="authForm" onsubmit="submitAuth(event)">
+    <form id="authForm" data-submit="submitAuth">
      <label>
       Your ID
       <input id="authId" minlength="3" placeholder="Enter your ID" required=""/>
@@ -269,7 +269,7 @@
       Sign in →
      </button>
     </form>
-    <button class="switch-auth" id="switchAuth" onclick="switchAuth()">
+    <button class="switch-auth" id="switchAuth" data-click="switchAuth">
      New to Nexus? Create an account
     </button>
    </div>
@@ -286,7 +286,7 @@
      Create another secure owner account. Your assistant has owner-only order tools.
     </p>
    </div>
-   <form onsubmit="createAdmin(event)">
+   <form data-submit="createAdmin">
     <input id="newAdminId" minlength="3" placeholder="New admin ID" required=""/>
     <input id="newAdminPass" minlength="10" placeholder="New admin password" required="" type="password"/>
     <button class="primary">
@@ -298,72 +298,44 @@
   </div>
   <section class="ops-dashboard" id="opsDashboard">
    <div class="ops-head">
-    <div>
-     <p class="eyebrow">
-      OWNER OPERATIONS
-     </p>
-     <h2>
-      Order &amp; AI dashboard
-     </h2>
-    </div>
-    <button onclick="loadAdminData()">
-     Refresh
-    </button>
+    <div><p class="eyebrow">STORE OPERATIONS</p><h2>Order &amp; AI dashboard</h2></div>
+    <button data-click="loadAdminData">&#8635; Refresh</button>
    </div>
+   <p id="adminNotice" role="status"></p>
    <div class="ops-grid">
     <article>
-     <h3>
-      Order monitoring
-     </h3>
-     <div class="data-rows" id="monitoringRows">
+     <div class="panel-title"><h3>Order monitoring</h3><span id="orderCount"></span></div>
+     <div class="ops-controls">
+      <input type="search" id="orderSearch" aria-label="Search orders" placeholder="Find order or customer" data-input="filterOrders">
+      <select id="orderFilter" aria-label="Filter status" data-change="filterOrders">
+       <option value="">All statuses</option><option>Waiting for stock</option><option>Out of stock</option>
+       <option>Shipping</option><option>Dispatch</option><option>Delivered</option>
+      </select>
      </div>
+     <div class="data-rows" id="monitoringRows"></div>
+     <small id="lastSync"></small>
     </article>
     <article class="knowledge-card">
-     <div class="knowledge-title">
-      <div>
-       <span>
-        ✦
-       </span>
-       <h3>
-        RAG knowledge
-       </h3>
-      </div>
-      <small>
-       Upload UTF-8 .txt files for your agent
-      </small>
-     </div>
-     <form class="upload-zone" onsubmit="uploadKnowledge(event)">
-      <input accept=".txt,text/plain" id="knowledgeUpload" required="" type="file"/>
-      <label for="knowledgeUpload">
-       <b>
-        Choose a .txt file
-       </b>
-       <span id="uploadName">
-        No file selected
-       </span>
-      </label>
-      <button class="primary">
-       Upload to knowledge
-      </button>
+     <div class="panel-title"><h3>RAG knowledge</h3><button data-click="syncIndex">Sync index</button></div>
+     <form class="upload-zone" data-submit="uploadKnowledge">
+      <input accept=".txt,text/plain" id="knowledgeUpload" required type="file">
+      <label for="knowledgeUpload"><b>Choose a .txt file</b><span id="uploadName">UTF-8 &middot; Up to 100 KB</span></label>
+      <button class="primary">Upload &amp; index</button>
      </form>
-     <div class="todo-list" id="knowledgeRows">
-     </div>
+     <small id="indexStatus" role="status">ChromaDB &middot; Start private filenames with admin</small>
+     <div class="todo-list" id="knowledgeRows"></div>
     </article>
    </div>
    <article class="logs">
-    <div class="log-head">
-     <h3>
-      Agent activity logs
-     </h3>
-     <button onclick="downloadLogs()">
-      ⇩ Download CSV
-     </button>
+    <div class="panel-title"><h3>Agent activity logs</h3><button data-click="downloadLogs">&#8595; Download CSV</button></div>
+    <div class="ops-controls"><input id="logSearch" type="search" placeholder="Search activity source" aria-label="Search activity" data-input="filterLogs">
+     <select id="logFilter" aria-label="Filter role" data-change="filterLogs"><option value="">All roles</option><option value="user">Customer</option><option value="admin">Admin</option></select>
     </div>
-    <div class="data-rows" id="agentLogs">
-    </div>
+    <div class="data-rows" id="agentLogs"></div>
    </article>
   </section>
   <script src="/static/vendor/markdown-it.min.js"></script>
+  <script src="/static/vendor/purify.min.js"></script>
   <script src="/static/app.js">
   </script>
  </body>
