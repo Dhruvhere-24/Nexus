@@ -30,7 +30,7 @@ Removed from Git tracking only were nine operational CSVs (admins, users, orders
 
 ## Limits
 
-Use the README for first installation, security settings and migration. The local deployment uses one worker. Locks and request deadlines limit waiting but cannot forcibly terminate a running model thread. A duplicate key returns 409, and legacy requests without a key can be repeated. Model answers can contain unsupported statements. Logs omit free-form content, but SQL chat memory and account-linked tool events require privacy controls. The password endpoint has no dedicated UI. A production release still needs deployment-specific TLS, backups, data retention, shared throttling at scale and a review of legacy credentials.
+Use the README for first installation, security settings and migration. The local deployment uses one worker. Locks and request deadlines limit waiting but cannot forcibly terminate a running model thread. A duplicate key returns 409, and legacy requests without a key can be repeated. Model answers can contain unsupported statements. Admin logs include filtered text. SQL chat memory and account-linked tool events require privacy controls. The password endpoint has no dedicated UI. A production release still needs deployment-specific TLS, backups, data retention, shared throttling at scale and a review of legacy credentials.
 
 ## Run from PowerShell after setup
 
@@ -41,3 +41,15 @@ npm ci --ignore-scripts
 node --test tests/frontend.test.js
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
+
+## Refund workflow update
+
+escalations.py manages the admin queue, private CSV snapshot, final decisions and notifications. user_tools.py verifies order ownership and supports explicit Hinglish and two-step requests. main.py enforces admin access for review and download. migrate_csv.py accepts snapshot columns. The dashboard uses static/index.html, static/app.js and static/style.css. The expanded tests cover review, duplicate requests, authorization, export and safe UI rendering. The original validation counts above refer to the earlier hardening pass.
+
+After the refund update, 26 backend and 10 frontend tests passed.
+
+## Admin activity update
+
+The dashboard now shows account names and filtered questions and replies for admins. The Excel-compatible CSV includes all filtered conversations, newest first. Pattern-based filtering has limits. No historical records were rewritten. The display defaults to five recent matches and supports ten or all. The separate static/admin.css stylesheet covers the responsive workspace. Chrome layout checks used synthetic data at 390 and 1300 pixels.
+
+Current validation passed 27 backend tests and 11 frontend tests.

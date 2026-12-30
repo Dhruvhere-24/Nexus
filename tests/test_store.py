@@ -35,9 +35,14 @@ def clean(monkeypatch):
                 db.execute(table.delete())
         security.attempts.clear()
 
-    reset()
-    yield
-    reset()
+    import escalations
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory(dir=d.ROOT) as folder:
+        monkeypatch.setattr(escalations, "path", Path(folder) / "escalations.csv")
+        reset()
+        yield
+        reset()
 
 
 @pytest.fixture
@@ -333,7 +338,12 @@ def test_csv_download(client):
     )
     assert client.get("/api/admin/agent-logs/download").status_code == 403
     assert "'=1+1" in activity.export()
-    assert "hello, world" not in activity.export()
+    import csv
+    import io
+    row = next(csv.DictReader(io.StringIO(activity.export())))
+    assert row["query"] == "'=1+1"
+    assert row["reply"] == "hello, world"
+    assert row["user_id"] == "tester"
 
 
 def test_cart_by_name(client, monkeypatch):
@@ -531,3 +541,94 @@ def test_clean_catalog_and_schema():
     counts = migrate(d.ROOT / "Data", [d.products])
     assert counts["products"] == len(d.catalog()) > 0
     assert not d.rows(select(d.accounts))
+
+
+@pytest.mark.parametrize("decision", ["approved", "rejected"])
+def test_refund_review(client, cart, decision):
+    import csv
+    import escalations
+
+    oid = client.post("/api/checkout", json=cart).json()["order_id"]
+
+    def ask(message):
+        return client.post("/api/assistant", json={"message": message}).json()["reply"]
+
+    if decision == "approved":
+        assert "order ID" in ask("mujhe refund chahiye")
+        assert "support team" in ask(oid)
+    else:
+        assert "support team" in ask(f"refund {oid}: damaged screen")
+    assert "already" in ask(f"{oid} ka refund kar do")
+    with escalations.path.open(encoding="utf-8-sig") as source:
+        rows = list(csv.DictReader(source))
+    assert len(rows) == 1 and rows[0]["status"] == "open"
+    assert rows[0]["user_id"] == "tester" and rows[0]["refund_order"] == oid
+    assert rows[0]["product_names"] == "Phone"
+    if decision == "rejected":
+        assert "damaged screen" in rows[0]["message"]
+    route = "/api/admin/escalations"
+    url = route + "/" + rows[0]["id"]
+    assert client.get(route).status_code == 403
+    assert client.get(route + "/download").status_code == 403
+    assert client.post(url, json={"status": decision}).status_code == 403
+    admin = dict(creds, user_id="operator")
+    security.create(security.Credentials(**admin), "admin")
+    with TestClient(app, headers=headers) as operator:
+        assert operator.post("/api/auth/login", json=admin).is_success
+        assert operator.get(route).json()[0]["refund_order"] == oid
+        assert operator.post(url, json={"status": "paid"}).status_code == 400
+        assert operator.post(url, json={"status": decision}).json()["synced"]
+        assert operator.post(url, json={"status": decision}).status_code == 409
+        assert decision in operator.get(route + "/download").text
+    assert decision in escalations.path.read_text(encoding="utf-8-sig")
+    assert decision in ask("refund " + oid)
+    assert (
+        sum(decision in n["message"] for n in client.get("/api/notifications").json())
+        == 1
+    )
+
+
+def test_activity_admin_view(client):
+    import activity
+
+    route = "/api/admin/agent-logs"
+    assert client.get(route).status_code == 403
+    for question in (
+        "Track my order",
+        "Contact me at example@example.org",
+        "token: sample-value",
+    ):
+        activity.append(
+            dict(
+                user_id="tester",
+                role="user",
+                query=question,
+                reply="Order in transit",
+                source="Local command",
+                created_at=d.now(),
+            )
+        )
+    admin = dict(creds, user_id="operator")
+    security.create(security.Credentials(**admin), "admin")
+    assert client.post("/api/auth/login", json=admin).is_success
+    response = client.get(route)
+    assert response.status_code == 200
+    rows = response.json()
+    assert rows[-1]["user_id"] == "tester"
+    assert rows[-1]["query"] == "Track my order"
+    assert rows[-1]["reply"] == "Order in transit"
+    assert (
+        "sample-value" not in response.text
+        and "example@example.org" not in response.text
+    )
+    assert "sample-value" not in str(d.rows(select(d.logs)))
+    import csv
+    import io
+    download = client.get(route + "/download")
+    assert download.status_code == 200
+    assert download.content.startswith(b"\xef\xbb\xbf")
+    text = download.content.decode("utf-8-sig")
+    exported = list(csv.DictReader(io.StringIO(text)))
+    assert exported == [{key: row[key] for key in activity.fields} for row in rows]
+    assert "[omitted]" not in text and "sample-value" not in text
+    assert "example@example.org" not in text

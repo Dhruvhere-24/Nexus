@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 import activity
+import escalations
 import database as d
 import knowledge_base as kb
 from agent_service import respond
@@ -176,17 +177,39 @@ def update_monitoring(order_id: str, body: StatusUpdate, request: Request):
     return {"message": update_status(order_id, body.status)}
 
 
+@app.get("/api/admin/escalations")
+def list_escalations(request: Request):
+    admin_only(request)
+    return escalations.queue()
+
+
+@app.get("/api/admin/escalations/download")
+def export_escalations(request: Request):
+    admin_only(request)
+    return Response(
+        escalations.export(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=escalations.csv"},
+    )
+
+
+@app.post("/api/admin/escalations/{ticket}")
+def review_escalation(ticket: int, body: StatusUpdate, request: Request):
+    admin = admin_only(request)
+    return escalations.decide(ticket, body.status, admin["user_id"])
+
+
 @app.get("/api/admin/agent-logs")
 def agent_logs(request: Request):
     admin_only(request)
-    return activity.read()[::-1]
+    return activity.read()
 
 
 @app.get("/api/admin/agent-logs/download")
 def download_agent_logs(request: Request):
     admin_only(request)
     return Response(
-        activity.export(),
+        activity.export().encode("utf-8-sig"),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=nexus-agent-logs.csv"},
     )

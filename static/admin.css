@@ -1,0 +1,131 @@
+/* Admin workspace */
+.ops-dashboard { display:none; margin:0 5% 64px; color:#20293d; --line:#e9ebf1; font-family:"DM Sans",sans-serif }
+.ops-head,.panel-title,.order-line,.ops-controls {
+    display:flex; align-items:center; justify-content:space-between; gap:12px
+}
+.ops-head { margin-bottom:20px }
+.ops-head h2 { font:700 clamp(23px,3vw,34px) 'Playfair Display',serif; margin:4px 0 }
+.ops-head button,.panel-title button {
+    font:600 12px 'DM Sans',sans-serif; border:none; border-radius:8px;
+    padding:10px 15px; background:var(--ink); color:white; cursor:pointer
+}
+.ops-head button:hover,.panel-title button:hover { background:#9b3856 }
+.ops-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px }
+.ops-dashboard article {
+    min-width:0; border:1px solid #e5e7ef; border-radius:20px;
+    background:#fff; padding:22px; box-shadow:0 6px 24px #20293d08
+}
+.panel-title { margin-bottom:18px; min-height:38px }
+.panel-title h3 { margin:0; font:700 19px 'DM Sans',sans-serif; letter-spacing:-.5px; display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+#orderCount,#logCount,#ticketCount { padding:5px 10px; background:#f9e8ec; color:#91304e; border-radius:20px; font-size:12px; letter-spacing:0; font-weight:600 }
+.ops-controls { margin-bottom:12px }
+.ops-controls input,.ops-controls select,.order-line select {
+    font:500 13px 'DM Sans',sans-serif; padding:10px; min-width:0;
+    border:1px solid #dedee3; background:#f8f9fc; border-radius:8px; color:var(--ink)
+}
+.ops-controls input { flex:1 }
+.ops-dashboard :focus-visible { outline:2px solid #ac4865; outline-offset:2px }
+.ops-dashboard small,.activity-line time { color:#667081; font-size:12px }
+#lastSync,#indexStatus { display:block; margin:12px 0 }
+#adminNotice { color:#942749 }
+.data-rows,#knowledgeRows { max-height:345px; overflow:auto; scrollbar-width:thin }
+.order-line { padding:15px 8px; border-top:1px solid var(--line); font-size:14px }
+.order-line small,.activity-line small { display:block; margin-top:3px }
+.order-line select { background:#fff2db; color:#794900; border:none; font-size:12px; font-weight:700 }
+.order-line [data-status="Delivered"] { background:#e3f6ed; color:#146149 }
+.order-line :is([data-status="Dispatch"],[data-status="Shipping"]) { background:#e9efff; color:#2e4e97 }
+.order-line [data-status="Out of stock"] { background:#ffe9ed; color:#a42b44 }
+.logs { margin-top:20px }
+.activity-line { border-top:1px solid var(--line); font-size:13px }
+.activity-line summary {
+    display:grid; align-items:center; cursor:pointer; gap:12px;
+    grid-template-columns:minmax(95px,1fr) minmax(0,3fr) 155px 130px 20px; padding:14px 10px
+}
+.activity-line summary::after { content:"+"; font-size:18px; color:#953450 }
+.activity-line[open] summary::after { content:"-" }
+.activity-line summary:hover,.activity-line[open] { background:#fdf6f3 }
+.activity-line summary b,.activity-line summary span {
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+}
+.activity-line > div { padding:6px 20px 12px; overflow-wrap:anywhere }
+.activity-line p { white-space:pre-wrap; line-height:1.6; margin:5px 0 12px }
+.empty-list { color:var(--muted); text-align:center; padding:20px }
+@media(max-width:1050px) {
+    .ops-grid { grid-template-columns:minmax(0,1fr) }
+    .admin-panel { flex-direction:column; align-items:stretch }
+    .admin-panel form { min-width:0 }
+}
+@media(max-width:720px) {
+    .ops-dashboard { margin:0 4% 32px }
+    .ops-dashboard article { padding:15px }
+    .admin-panel form { grid-template-columns:1fr }
+    .activity-line summary { grid-template-columns:minmax(0,1fr) auto }
+    .activity-line summary b { grid-row:2; grid-column:1/-1 }
+    .activity-line summary time { grid-column:1; grid-row:3 }
+    .activity-line summary::after { grid-column:2; grid-row:3; text-align:right }
+    .panel-title,.order-line,.ops-controls,.ops-head { flex-wrap:wrap }
+    .ops-controls input { flex-basis:170px }
+    .panel-title h3 { font-size:18px }
+}
+
+.ticket > div:first-child { min-width:0; overflow-wrap:anywhere }
+.ticket p { margin:6px 0; font-size:14px }
+.ticket-actions { display:flex; gap:8px }
+.ticket-actions button { cursor:pointer; border:0; border-radius:8px; padding:9px 16px; font-weight:700; background:#e3f6ed; color:#146149 }
+.ticket-actions button + button { background:#ffe9ed; color:#a42b44 }
+.ticket-actions button:disabled { opacity:.55 }
+#ticketNotice { display:block; margin-top:12px }
+
+.admin-panel {
+    margin:0 5% 34px; background:linear-gradient(112deg,#222c41,#35304c);
+    color:#fff; border-radius:20px; align-items:center; flex-wrap:wrap
+}
+.admin-panel p { color:#c8cddd }
+.admin-panel .eyebrow { color:#ffb7ca }
+.admin-panel input,.admin-panel .primary { margin:0; border-radius:10px }
+.admin-panel #adminResult { flex-basis:100%; color:#fff }
+.admin-panel #adminResult:empty,#adminNotice:empty { display:none }
+.ops-dashboard .knowledge-card { background:white }
+.ops-dashboard .panel-title h3::before {
+    content:""; width:4px; height:19px; border-radius:8px; background:#db5678
+}
+.ops-dashboard .knowledge-card h3::before { background:#8564cc }
+.ops-dashboard .logs:last-child h3::before { background:#398880 }
+.ops-controls { flex-wrap:wrap; gap:10px; margin-bottom:16px }
+.ops-controls input,.ops-controls select { height:42px; padding:0 13px }
+.ops-controls input { min-width:150px }
+.ops-controls select,.order-line select { cursor:pointer }
+.ops-controls input:focus,.ops-controls select:focus { background:white }
+.ops-dashboard .order-line:not(.ticket) > div { min-width:0; overflow-wrap:anywhere }
+.ops-dashboard .order-line b { font-size:14px; font-weight:700; letter-spacing:.1px }
+.order-line:hover { background:#f8f9fc }
+.order-line select { border-radius:30px; padding:8px 12px }
+.log-limit { display:flex; align-items:center; gap:10px; font-size:13px; color:#545d70 }
+.log-limit select { min-width:100px; font-weight:700; color:#303c58 }
+.ops-dashboard .log-source { color:#365c8a; background:#edf4fc; padding:5px 10px; border-radius:20px; justify-self:start }
+.activity-line summary { font-size:14px; list-style:none }
+.activity-line summary::-webkit-details-marker { display:none }
+.activity-line > div { background:#f8f9fc; padding:16px 20px; border-radius:10px; margin-bottom:12px }
+.activity-line > div strong { color:#884161; font-size:12px }
+.activity-line > div p:last-child { margin-bottom:0 }
+.ops-dashboard #ticketRows:not(:has(.ticket)), .ops-dashboard .empty-list {
+    border:1px dashed #dce0e9; border-radius:12px; background:#fafbfe; text-align:center;
+    color:#69748a; padding:26px 12px; font-size:14px; margin:0
+}
+.ops-dashboard button { transition:background .18s ease,box-shadow .18s ease }
+.ops-dashboard button:hover { box-shadow:0 3px 10px #19223920 }
+@media(max-width:1050px) {
+    .admin-panel { align-items:stretch }
+    .admin-panel form { width:100% }
+}
+@media(max-width:720px) {
+    .admin-panel { padding:20px; margin:0 4% 26px }
+    .ops-controls input { flex-basis:100% }
+    .ops-controls select { flex:1 }
+    .log-limit { flex:1; white-space:nowrap }
+    .ops-head h2 { font-size:23px }
+    .panel-title h3 { font-size:17px }
+    .ops-dashboard article { border-radius:15px }
+    .order-line { padding:13px 0 }
+    .ops-dashboard .log-source { font-size:11px; padding:5px 8px }
+}

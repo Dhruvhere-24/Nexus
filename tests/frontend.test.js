@@ -103,3 +103,62 @@ test('storefront controls work without inline scripts', () => {
     assert.ok(window.document.querySelector('#cart').classList.contains('open'));
     window.close();
 });
+
+test('admin can search and review refunds without rendering customer HTML', async () => {
+    const window = new JSDOM(fs.readFileSync('static/index.html','utf8'), {
+        url:'https://example.org/', runScripts:'outside-only'
+    }).window;
+    try {
+        window.eval(source.replace(/\nload\(\);\s*$/, '') + `
+            tickets = [{id:7, user_id:'tester', refund_order:'ORD123', product_names:'Phone',
+                message:'<img src=x onerror=alert(1)>', status:'open', total:45}];
+            filterTickets();
+        `);
+        const rows = window.document.querySelector('#ticketRows');
+        const search = window.document.querySelector('#ticketSearch');
+        assert.equal(rows.querySelector('img'), null);
+        assert.match(rows.textContent, /ORD123.*tester.*Phone/);
+        search.value = 'missing';
+        search.dispatchEvent(new window.Event('input'));
+        assert.equal(rows.querySelectorAll('button').length, 0);
+        search.value = 'phone';
+        search.dispatchEvent(new window.Event('input'));
+        assert.equal(rows.querySelectorAll('button').length, 2);
+        window.confirm = () => true;
+        let request;
+        window.fetch = async (url, options) => {
+            request = [url, JSON.parse(options.body).status];
+            return {ok:true, json:async () => ({synced:true})};
+        };
+        rows.querySelector('button').click();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(request, ['/api/admin/escalations/7','approved']);
+        assert.match(window.document.querySelector('#ticketNotice').textContent, /notified/);
+    } finally {
+        window.close();
+    }
+});
+
+test('display newest matching logs with 5, 10 and all limits', () => {
+    const window = new JSDOM(fs.readFileSync('static/index.html','utf8'), {
+        url:'https://example.org/', runScripts:'outside-only'
+    }).window;
+    try {
+        window.eval(source.replace(/\nload\(\);\s*$/, '') + 'logsCache = Array.from({length:12},(_,i)=>({user_id:"user"+i, role:i<6?"admin":"user", query:"Question "+i, reply:"Answer"})); filterLogs();');
+        const limit = window.document.querySelector('#logLimit');
+        const count = () => window.document.querySelectorAll('#agentLogs details').length;
+        assert.equal(count(),5);
+        for (const [value, expected] of [['10',10],['all',12],['5',5]]) {
+            limit.value = value;
+            limit.dispatchEvent(new window.Event('change'));
+            assert.equal(count(), expected);
+        }
+        const search = window.document.querySelector('#logSearch');
+        search.value = 'user11';
+        search.dispatchEvent(new window.Event('input'));
+        assert.equal(count(),1);
+        assert.match(window.document.querySelector('#agentLogs').textContent,/Question 11/);
+    } finally {
+        window.close();
+    }
+});

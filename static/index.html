@@ -9,7 +9,8 @@
   <link href="https://fonts.googleapis.com" rel="preconnect"/>
   <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Playfair+Display:wght@700;800&amp;display=swap" rel="stylesheet"/>
-  <link href="/static/style.css" rel="stylesheet"/>
+  <link href="/static/style.css?v=3" rel="stylesheet"/>
+  <link href="/static/admin.css?v=1" rel="stylesheet"/>
  </head>
  <body>
   <header>
@@ -327,16 +328,34 @@
     </article>
    </div>
    <article class="logs">
-    <div class="panel-title"><h3>Agent activity logs</h3><button data-click="downloadLogs">&#8595; Download CSV</button></div>
-    <div class="ops-controls"><input id="logSearch" type="search" placeholder="Search activity source" aria-label="Search activity" data-input="filterLogs">
+    <div class="panel-title"><h3>Escalations <small id="ticketCount"></small></h3>
+     <button data-click="downloadEscalations">Download CSV</button></div>
+    <div class="ops-controls">
+     <input id="ticketSearch" type="search" placeholder="Find customer, product or order" aria-label="Search escalations" data-input="filterTickets">
+     <select id="ticketFilter" aria-label="Escalation status" data-change="filterTickets">
+      <option value="">All requests</option><option value="open">Open</option>
+      <option value="approved">Approved</option><option value="rejected">Rejected</option>
+     </select>
+    </div>
+    <div id="ticketRows" class="data-rows"></div>
+    <small id="ticketNotice" role="status">Approval records a decision. Payments are handled separately.</small>
+   </article>
+   <article class="logs">
+    <div class="panel-title"><h3>Agent activity logs <small id="logCount" aria-live="polite"></small></h3><button data-click="downloadLogs">&#8595; Download all logs (CSV)</button></div>
+    <div class="ops-controls"><input id="logSearch" type="search" placeholder="Search user, question or reply" aria-label="Search activity" data-input="filterLogs">
      <select id="logFilter" aria-label="Filter role" data-change="filterLogs"><option value="">All roles</option><option value="user">Customer</option><option value="admin">Admin</option></select>
+     <label class="log-limit">Display logs
+      <select id="logLimit" data-change="filterLogs">
+       <option value="5">Top 5</option><option value="10">Top 10</option><option value="all">All</option>
+      </select>
+     </label>
     </div>
     <div class="data-rows" id="agentLogs"></div>
    </article>
   </section>
   <script src="/static/vendor/markdown-it.min.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/app.js">
+  <script src="/static/app.js?v=3">
   </script>
  </body>
 </html>

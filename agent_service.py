@@ -150,7 +150,9 @@ def respond(user, message):
         ).all()
         db.execute(m.delete().where(m.c.user_id == uid, m.c.id.not_in(keep)))
     try:
-        activity.append(dict(**user, source=source, created_at=d.now()))
+        activity.append(
+            dict(**user, query=message, reply=reply, source=source, created_at=d.now())
+        )
     except SQLAlchemyError:
         logging.error("Activity audit unavailable")
     result = dict(reply=reply, source=source)

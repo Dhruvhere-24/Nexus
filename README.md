@@ -68,13 +68,19 @@ LM Studio is optional. The defaults are http://localhost:1235/v1 and google/gemm
 
 Replace ORD123 with the real order ID. Admins manage knowledge through the dashboard. Prefix private filenames with admin, for example admin_rules.txt. Other text files are visible to customers. Save UTF-8 text up to 100 KB per upload. Upload and delete refresh both role-specific Chroma indexes immediately. Use Sync index to retry after an outage. The first model setup needs internet access unless all-MiniLM-L6-v2 is cached. Runtime uses local embeddings with keyword fallback. This English model has limited Hinglish coverage.
 
+### Refund requests and admin review
+
+Send `refund ORD123: damaged screen` with your own order ID, or say `mujhe refund chahiye` and reply with the ID. The server checks ownership in orders. One request per order is allowed. Admins can search Escalations, filter by status, download a current CSV and approve or reject an open request. The decision is final and notifies the customer. Approval does not transfer money.
+
+MariaDB is authoritative. Data/escalations.csv is a private snapshot refreshed after submission and review. It contains the request ID, account name, order ID, product names, order total, message, creation time and status. Older orders may have no line items or total. If Excel locks the file, close it and run ` .\.venv\Scripts\python.exe escalations.py ` to refresh. Archive any populated legacy CSV before refreshing. Never publish this file.
+
 ### Retrieval and failure handling
 
 knowledge_base.py downloads the embedding model on first setup and builds persistent Chroma collections in vector_db. Paragraphs are split into overlapping 800-character chunks and deduplicated. Normalized embeddings use cosine distance with separate role collections and metadata filters. RAG_TOP_K defaults to 4 (1 to 20). RAG_MIN_SCORE defaults to 0.32 (0 to 1). Tune on representative questions. An empty or below-threshold search reports missing evidence. Backend errors trigger keyword matching. Keep knowledge files backed up and review them before publication.
 
 Agno gets a JSON question with separate untrusted history and reference fields. Backend rules check the role, arguments and order ownership. Only allowlisted read functions reach the model. A provider error can retry once. The model call waits at most 25 seconds with four concurrent workers. An already-running read can finish after timeout. SQL has connection, socket and row-lock timeouts. Writes are never automatically retried by the assistant. Configure LMSTUDIO_BASE_URL, LMSTUDIO_MODEL and optionally LMSTUDIO_API_KEY for a trusted endpoint. Do not send private conversations to unapproved providers.
 
-Tool outcomes and activity metadata are stored in MariaDB. The dashboard and CSV export omit user IDs and conversation bodies. Chat memory still stores five turns per account for context. Treat this database, old logs and backups as private. Limit access and define retention before serving real customers.
+Tool outcomes and activity metadata are stored in MariaDB. The admin activity panel displays newest matching logs first (Top 5, Top 10 or All). New logs store questions and replies after pattern-based redaction. Older logs are filtered on display. Download all logs (CSV) exports the entire history, regardless of display filters, with the same filtered account IDs, questions and replies. Keep exports private. Redaction cannot detect every form of personal data. Review access and retention. Chat memory still stores five turns per account for context. Treat this database, old logs and backups as private. Limit access and define retention before serving real customers.
 
 ## Tests
 

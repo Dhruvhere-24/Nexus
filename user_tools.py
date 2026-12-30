@@ -6,6 +6,7 @@ from functools import wraps
 from sqlalchemy import select
 
 import database as d
+import escalations
 
 
 USER_READ = {"recommend_products", "track_order"}
@@ -244,19 +245,27 @@ class UserTools:
     @audited
     def request_refund(self, order_id: str, reason: str = "Refund requested") -> str:
         with d.transaction() as db:
-            order = self._order(db, order_id)
-            if not order:
+            o = d.orders
+            oid = db.scalar(
+                select(o.c.order_id)
+                .where(o.c.order_id == order_id.upper(), o.c.user_id == self.user_id)
+                .with_for_update()
+            )
+            if not oid:
                 return "Order not found for your account."
-            oid = order["order_id"]
             e = d.escalations
-            if db.scalar(
-                select(e.c.id).where(
+            prior = db.scalar(
+                select(e.c.status)
+                .where(
                     e.c.user_id == self.user_id,
                     e.c.refund_order == oid,
-                    e.c.status == "open",
+                    e.c.status.in_(["open", "approved", "rejected"]),
                 )
-            ):
-                return "Your refund request is already open."
+                .order_by(e.c.id.desc())
+                .limit(1)
+            )
+            if prior:
+                return f"Your refund request is already {prior}."
             db.execute(
                 e.insert().values(
                     user_id=self.user_id,
@@ -266,13 +275,37 @@ class UserTools:
                     created_at=d.now(),
                 )
             )
-            return "Your refund request has been sent to our support team."
+        escalations.sync()
+        return f"Your refund request for {oid} has been sent to our support team."
 
     def functions(self):
         # The model never receives write capabilities.
         return [self.recommend_products, self.track_order]
 
     def command(self, message):
+        prompt = "Please send the order ID (e.g. ORD123) to submit your refund request."
+        text = message.strip()
+        if re.fullmatch(
+            r"(?:i (?:want|need) (?:a )?|mujhe |please )?(?:refund|money back|paise wapas)(?: chahiye| kar do)?[.!]?",
+            text,
+            re.I,
+        ):
+            return prompt
+        if (
+            re.fullmatch(r"ORD[0-9]{1,32}", text, re.I)
+            and self.last_turn().get("assistant_reply") == prompt
+        ):
+            return self.request_refund(text)
+        refund = re.fullmatch(
+            r"(?:please |mujhe |i (?:want|need) (?:a )?)?(?:refund|money back|paise wapas)(?: (?:for|on))?(?: my)?(?: order)?[ :#]+(ORD[0-9]{1,32})(?: ka refund| kar do| chahiye)?[.!]?(?:\s*[-:]\s*(.{1,900}))?"
+            r"|(?:please |mujhe |order )?(ORD[0-9]{1,32})(?: ka| ke liye)? refund(?: chahiye| kar do| kardo| please)?[.!]?",
+            text,
+            re.I,
+        )
+        if refund:
+            return self.request_refund(
+                refund[1] or refund[3], refund[2] or "Refund requested"
+            )
         match = re.fullmatch(
             r"(?:please )?(?:i (?:want|need) (?:a )?)?(?:request (?:a )?)?(refund|follow[ -]up|notify me|update me|track)(?: (?:for|on|about))?(?: my)?(?: order)? (ORD\d+)[.!]?",
             message.strip(),

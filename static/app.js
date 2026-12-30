@@ -426,7 +426,8 @@ async function loadAdminData(ordersOnly = false) {
         return response.json();
     }
     try {
-        ordersCache = await read('monitoring');
+        [ordersCache, tickets] = await Promise.all([read('monitoring'), read('escalations')]);
+        filterTickets();
         filterOrders();
         document.querySelector('#lastSync').textContent = 'MariaDB - Updated ' + new Date().toLocaleTimeString();
         if (!ordersOnly) {
@@ -444,10 +445,67 @@ async function loadAdminData(ordersOnly = false) {
 }
 
 setInterval(() => {
-    if (session?.role === 'admin' && !document.hidden && !document.activeElement.closest('#monitoringRows')) {
+    if (session?.role === 'admin' && !document.hidden && !document.activeElement.closest('#monitoringRows, #ticketRows')) {
         loadAdminData(true);
     }
 }, 15000);
+
+let tickets = [];
+
+function downloadEscalations() {
+    location.assign('/api/admin/escalations/download');
+}
+
+function filterTickets() {
+    const query = document.querySelector('#ticketSearch').value.trim().toLowerCase();
+    const status = document.querySelector('#ticketFilter').value;
+    const rows = document.querySelector('#ticketRows');
+    rows.replaceChildren();
+    document.querySelector('#ticketCount').textContent =
+        tickets.filter(t => t.status === 'open').length + ' open';
+    for (const ticket of tickets) {
+        if (status && status !== ticket.status) continue;
+        const {id, user_id, refund_order, product_names, total, message, created_at} = ticket;
+        if (![id, user_id, refund_order, product_names, message].join(' ').toLowerCase().includes(query)) continue;
+        const row = document.createElement('div');
+        row.className = 'order-line ticket';
+        const info = document.createElement('div');
+        const title = document.createElement('b');
+        title.textContent = [refund_order || '#' + id, user_id, product_names, total == null ? '' : money(total)]
+            .filter(Boolean).join(' ? ');
+        const reason = document.createElement('p');
+        reason.textContent = message;
+        const time = document.createElement('small');
+        time.textContent = localDate(created_at) + ' ? ' + ticket.status;
+        info.append(title, reason, time);
+        row.append(info);
+        if (ticket.status === 'open') {
+            const actions = document.createElement('div');
+            actions.className = 'ticket-actions';
+            for (const [label, decision] of [['Approve','approved'], ['Reject','rejected']]) {
+                const button = document.createElement('button');
+                button.textContent = label;
+                button.addEventListener('click', async () => {
+                    if (!confirm(label + ' request #' + id + ' for ' + user_id + '? This will notify the customer.')) return;
+                    for (const control of actions.children) control.disabled = true;
+                    const response = await api('/api/admin/escalations/' + id, {
+                        method: 'POST', headers: headers(), body: JSON.stringify({status: decision})
+                    });
+                    const data = await response.json();
+                    document.querySelector('#ticketNotice').textContent = response.ok
+                        ? 'Request ' + decision + '. Customer notified.' + (data.synced ? '' : ' CSV update pending. Close the file and retry sync.')
+                        : data.detail;
+                    for (const control of actions.children) control.disabled = false;
+                    await loadAdminData();
+                });
+                actions.append(button);
+            }
+            row.append(actions);
+        }
+        rows.append(row);
+    }
+    if (!rows.childElementCount) rows.textContent = 'No matching requests.';
+}
 
 function filterOrders() {
     const query = document.querySelector('#orderSearch').value.trim().toLowerCase();
@@ -503,15 +561,19 @@ function renderKnowledge(knowledge) {
 function filterLogs() {
     const query = document.querySelector('#logSearch').value.trim().toLowerCase();
     const role = document.querySelector('#logFilter').value;
-    renderAgentLogs(logsCache.filter(log => (!role || log.role === role) &&
-        [log.user_id,log.query,log.reply,log.source].join(' ').toLowerCase().includes(query)));
+    const limit = document.querySelector('#logLimit').value;
+    const matches = logsCache.filter(log => (!role || log.role === role) &&
+        [log.user_id,log.query,log.reply,log.source].join(' ').toLowerCase().includes(query));
+    const visible = limit === 'all' ? matches : matches.slice(0, Number(limit));
+    document.querySelector('#logCount').textContent = visible.length + ' of ' + matches.length;
+    renderAgentLogs(visible);
 }
 
 function renderAgentLogs(logs) {
     document.querySelector('#agentLogs').innerHTML = logs.map(log => `
         <details class="activity-line">
-            <summary><span>${escapeHtml(log.user_id)}<small>${escapeHtml(log.role)}</small></span>
-              <b>${escapeHtml(log.query)}</b><small>${escapeHtml(log.source || '')}</small>
+            <summary><span>${escapeHtml(log.user_id)}<small>${log.role === 'admin' ? 'Admin' : 'Customer'}</small></span>
+              <b>${escapeHtml(log.query)}</b><small class="log-source">${escapeHtml(log.source || '')}</small>
               <time>${localDate(log.created_at)}</time></summary>
             <div><strong>Question</strong><p>${escapeHtml(log.query)}</p>
             <strong>Assistant</strong><p>${escapeHtml(log.reply)}</p></div>
@@ -755,6 +817,9 @@ for (const [event, handler] of [
     ['click', closeAuth],
     ['click', closePayment],
     ['click', downloadLogs],
+    ['click', downloadEscalations],
+    ['input', filterTickets],
+    ['change', filterTickets],
     ['click', loadAdminData],
     ['click', switchAuth],
     ['click', syncIndex],

@@ -33,8 +33,15 @@ def migrate(folder, tables=None):
             ) as f:
                 reader = csv.DictReader(f)
                 keys = reader.fieldnames
+                if t is d.escalations and "product_names" in keys:
+                    keys = [key for key in keys if key in t.c]
                 data = list(reader)
             for row in data:
+                if t is d.escalations:
+                    row.pop("product_names", None)
+                    row.pop("total", None)
+                    if "refund_order" in row and not row["refund_order"]:
+                        row["refund_order"] = None
                 if t in (d.users, d.admins):
                     uid = row["user_id"]
                     db.execute(
