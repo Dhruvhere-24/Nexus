@@ -17,132 +17,56 @@ the user manual below.
 
 ---
 
-## 🚀 Getting Started
+## Run on Windows
 
-### 1. Prerequisites
+Start MySQL in XAMPP, then double-click **start_nexus.bat**. Open http://127.0.0.1:8000. Stop the server with Ctrl+C in its terminal. The Python server uses a single worker and binds to the local machine. Apache is optional for phpMyAdmin.
 
-- Python 3.10 or newer
-- pip
-- LM Studio (optional, for the live AI assistant)
+The existing installation has already been migrated. Use the project virtual environment for all commands.
 
-### 2. Create a Virtual Environment
+```powershell
+.\.venv\Scripts\python.exe -B -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
 
-**Windows:**
+## First installation on another machine
+
+Use Python 3.13 and XAMPP MariaDB. Start MySQL. Set MYSQL_ROOT_PASSWORD in the process environment if your local root account requires a password. Keep .env and .env.test absent until setup creates them.
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe setup_db.py
+.\.venv\Scripts\python.exe migrate_csv.py
+.\.venv\Scripts\python.exe knowledge_base.py
 ```
 
-**macOS / Linux:**
+- setup_db.py runs setup.sql, provisions separate local users and creates the InnoDB schema. The app account has SELECT, INSERT, UPDATE and DELETE rights only on nexus_store. The test account is restricted to nexus_store_test.
+- Back up Data before importing. The one-time importer compares all ten CSV datasets against inserted values in a transaction and refuses a second import. The published demo admin password is replaced during import. Find the new admin123 password in INITIAL_ADMIN_PASSWORD in .env. Store it in your password manager and remove that line. Other legacy passwords upgrade to Argon2 on successful login.
+- New orders store products, quantities, unit prices and transaction IDs. Historical CSV orders lack these fields. Orders retain payment status and monitoring holds delivery status. Payment approval remains a simulation.
+- CSV files are snapshots. Back up MariaDB separately after migration. Keep the original CSVs, backups, vector_db and environment files private. The repository already tracks historical CSVs, including password hashes and conversations. Avoid publishing it with that history.
+- Session cookies expire after eight hours. Set COOKIE_SECURE=1 in .env for HTTPS. Local HTTP uses 0. API writes require the X-Nexus header with value 1 and the same origin. The login and signup limit is ten attempts per minute per IP per process.
+- Check XAMPP network access and root credentials before sharing this machine. The app does not change XAMPP settings.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
+## Assistant
+
+LM Studio is optional. The defaults are http://localhost:1235/v1 and google/gemma-4-e2b. See .env.example for overrides. The model receives recent history (five turns), role-specific knowledge and read-only tools. Local commands handle writes independently of model availability.
+
+| Chat message | Result |
+|---|---|
+| track ORD123 | Check your delivery status |
+| notify me ORD123 | Subscribe to website updates |
+| refund ORD123 | Open a support request for your order |
+| update ORD123 to Delivered | Update shipment status as an admin |
+| notify delayed customers | Send delayed-order notices as an admin |
+
+Replace ORD123 with the real order ID. Admins manage knowledge through the dashboard. Prefix private filenames with admin, for example admin_rules.txt. Other text files are visible to customers. Save UTF-8 text up to 100 KB per upload. Role-specific Chroma collections refresh on the next retrieval. The first model setup needs internet access unless all-MiniLM-L6-v2 is cached. Runtime uses local embeddings with keyword fallback. This English model has limited Hinglish coverage.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q
+node --test tests/frontend.test.js
 ```
 
-### 3. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Configure LM Studio (Optional)
-
-Start the local server in LM Studio with the following configuration:
-
-| Setting | Value |
-|---|---|
-| Base URL | `http://localhost:1235/v1` |
-| Model | `google/gemma-4-e2b` |
-| API Key | `not-needed` |
-
-> 💡 If LM Studio is unavailable, Nexus automatically switches to its local fallback system with limited assistant functionality.
-
-### 5. Run the Application
-
-```bash
-uvicorn main:app --reload
-```
-
-🌐 **Open in your browser:** [http://127.0.0.1:8000](http://127.0.0.1:8000)
-
----
-
-## 🔐 Default Admin Login
-
-| Credential | Value |
-|---|---|
-| User ID | `admin123` |
-| Password | `admin123pass` |
-
-These credentials are created when `admins.csv` does not already exist.
-
-> ⚠️ Default credentials are intended for demonstration purposes only.
-
----
-
-🎉 **You're ready to explore Nexus Store!**
-
-## ✨ Features
-
-### 👤 User Panel
-- Browse, search, and filter products.
-- Manage cart and checkout.
-- Secure signup and login.
-- Receive order confirmation and status notifications.
-
-### 🤖 AI Assistant
-- Personalized product recommendations.
-- Order tracking using `monitoring.csv`.
-- Automatic follow-up notifications on status changes.
-- Refund requests stored in `escalations.csv`.
-- Persistent memory of the last **5 conversation turns** per user.
-- Fallback support when LM Studio is unavailable.
-
-### 🛡️ Admin Panel
-- Create and manage admin accounts.
-- Monitor and update order statuses.
-- Upload, read, and delete RAG knowledge files.
-- Review and download agent activity logs.
-- AI-assisted monitoring and knowledge management.
-
-## 💬 Try Asking the Assistant
-
-| Query | Action |
-|---|---|
-| Recommend a laptop for coding. | Product recommendation |
-| Where is my order? | Order tracking |
-| Notify me when my order ships. | Follow-up monitoring |
-| I want a refund. | Refund escalation |
-
-## ⚙️ How It Works
-
-- **Order tracking:** Retrieves the latest status from `monitoring.csv`.
-- **Follow-up:** Checks for status changes every 5 seconds and displays website notifications.
-- **Refund:** Validates order ownership and prevents duplicate requests.
-- **RAG:** Uses text-based knowledge files to provide relevant responses.
-
-## 🧰 Tech Stack
-
-| Component | Technology |
-|---|---|
-| Frontend | HTML, CSS, JavaScript |
-| Backend | Python, FastAPI |
-| AI Agent | Agno |
-| Local LLM | LM Studio |
-| Storage | CSV files |
-| Knowledge | RAG |
-
-## 🚀 Future Improvements
-
-- Database integration
-- WebSocket notifications
-- Real payment gateway
-- Improved agent accuracy and security
-
-> **Note:** This is a working prototype. Actual payment processing is not integrated.
-
----
+The Python suite clears its dedicated nexus_store_test tables before and after each test. Keep that database disposable. Cache the embedding model before running the semantic retrieval test. The frontend tests use Node's built-in test runner.
 
 **Developed by Dhruv Singh**

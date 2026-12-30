@@ -1,202 +1,170 @@
-import csv
+import logging
 import re
-from datetime import datetime, timezone
-from pathlib import Path
+from functools import wraps
 
-DATA = Path(__file__).parent / "Data"
+from sqlalchemy import select
 
-
-def rows(name):
-    path = DATA / name
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8", newline="") as file:
-        return list(csv.DictReader(file))
+import database as d
 
 
-def append(name, row):
-    with (DATA / name).open("a", encoding="utf-8", newline="") as file:
-        csv.DictWriter(file, fieldnames=row.keys()).writerow(row)
+def audited(fn):
+    @wraps(fn)
+    def run(self, *args, **kwargs):
+        outcome = "error"
+        try:
+            result = fn(self, *args, **kwargs)
+            outcome = "denied" if result.startswith("Order not found") else "ok"
+            return result
+        except Exception as exc:
+            logging.warning("Tool %s failed: %s", fn.__name__, type(exc).__name__)
+            return (
+                "Unable to complete that action. Check its status before trying again."
+            )
+        finally:
+            try:
+                with d.transaction() as db:
+                    db.execute(
+                        d.audit.insert().values(
+                            user_id=self.user_id,
+                            tool=fn.__name__,
+                            outcome=outcome,
+                            created_at=d.now(),
+                        )
+                    )
+            except Exception:
+                logging.error("Tool audit unavailable")
 
-
-def write_rows(name, fieldnames, data):
-    with (DATA / name).open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(data)
+    return run
 
 
 class UserTools:
     def __init__(self, user_id):
         self.user_id = user_id
 
+    @audited
     def recommend_products(self, preference: str) -> str:
+        """Find matching products from the active catalog."""
+        products = d.catalog()
         words = preference.lower().split()
-        products = rows("products.csv")
-        found = [
-            product["product_name"]
-            for product in products
+        matches = [
+            p
+            for p in products
             if any(
-                word in (
-                    product["product_name"]
-                    + product["description"]
-                    + product["category_id"]
-                ).lower()
+                word
+                in (p["product_name"] + p["description"] + p["category_id"]).lower()
                 for word in words
             )
-        ][:3]
-
-        if not found:
-            found = [product["product_name"] for product in products[:3]]
-
-        return "Recommended: " + ", ".join(found)
-
-    def _monitoring_order(self, order_id: str):
-        return next(
-            (
-                row
-                for row in rows("monitoring.csv")
-                if row["order_id"].upper() == order_id.upper()
-                and row["user_id"] == self.user_id
-            ),
-            None,
+        ]
+        return "Recommended: " + ", ".join(
+            p["product_name"] for p in (matches or products)[:3]
         )
 
+    def _order(self, db, oid):
+        m = d.monitoring
+        return (
+            db.execute(
+                select(m)
+                .where(m.c.order_id == oid.upper(), m.c.user_id == self.user_id)
+                .with_for_update()
+            )
+            .mappings()
+            .first()
+        )
+
+    @audited
     def track_order(self, order_id: str) -> str:
-        """Track an order using Data/monitoring.csv."""
-        order = self._monitoring_order(order_id)
-        if not order:
-            return "Order not found for your account. Please check the order ID."
+        """Get the authenticated user's current shipment status."""
+        with d.transaction() as db:
+            order = self._order(db, order_id)
+            if not order:
+                return "Order not found for your account."
+            return f"Order {order['order_id']} status: {order['status']}. Last updated: {order['updated_at']}."
 
-        return (
-            f"Order {order['order_id']} status: {order['status']}. "
-            f"Last updated: {order['updated_at']}."
-        )
-
+    @audited
     def follow_up(self, order_id: str) -> str:
-        """Watch an order and notify the user when monitoring.csv status changes."""
-        order = self._monitoring_order(order_id)
-        if not order:
-            return "Order not found for your account. Please check the order ID."
+        with d.transaction() as db:
+            order = self._order(db, order_id)
+            if not order:
+                return "Order not found for your account."
+            oid = order["order_id"]
+            w = d.watchers
+            if not db.scalar(
+                select(w.c.order_id).where(
+                    w.c.order_id == oid, w.c.user_id == self.user_id
+                )
+            ):
+                db.execute(
+                    w.insert().values(
+                        user_id=self.user_id,
+                        order_id=oid,
+                        last_status=order["status"],
+                        created_at=d.now(),
+                        updated_at=d.now(),
+                    )
+                )
+            return f"I am following order {oid}. Current status is {order['status']}. I will notify you when it changes."
 
-        watchers = rows("follow_ups.csv")
-        existing = next(
-            (
-                row
-                for row in watchers
-                if row["user_id"] == self.user_id
-                and row["order_id"] == order["order_id"]
-            ),
-            None,
-        )
-        now = datetime.now(timezone.utc).isoformat()
-
-        if existing:
-            existing["last_status"] = order["status"]
-            existing["updated_at"] = now
-        else:
-            watchers.append(
-                {
-                    "user_id": self.user_id,
-                    "order_id": order["order_id"],
-                    "last_status": order["status"],
-                    "created_at": now,
-                    "updated_at": now,
-                }
-            )
-
-        write_rows(
-            "follow_ups.csv",
-            ["user_id", "order_id", "last_status", "created_at", "updated_at"],
-            watchers,
-        )
-
-        return (
-            f"I am following order {order['order_id']}. Current status is "
-            f"{order['status']}. I will notify you on the website when it changes."
-        )
-
+    @audited
     def request_refund(self, order_id: str, reason: str = "Refund requested") -> str:
-        """Create a refund escalation only for an order owned by this user."""
-        order = self._monitoring_order(order_id)
-        if not order:
-            return "I could not find that order on your account. Please check the order ID."
-
-        escalations = rows("escalations.csv")
-        marker = f"Refund request for {order['order_id']}"
-        duplicate = any(
-            row["user_id"] == self.user_id
-            and marker.lower() in row["message"].lower()
-            and row["status"].lower() == "open"
-            for row in escalations
-        )
-
-        if not duplicate:
-            append(
-                "escalations.csv",
-                {
-                    "user_id": self.user_id,
-                    "message": f"{marker}: {reason.strip() or 'Refund requested'}",
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                    "status": "open",
-                },
+        with d.transaction() as db:
+            order = self._order(db, order_id)
+            if not order:
+                return "Order not found for your account."
+            oid = order["order_id"]
+            e = d.escalations
+            if db.scalar(
+                select(e.c.id).where(
+                    e.c.user_id == self.user_id,
+                    e.c.refund_order == oid,
+                    e.c.status == "open",
+                )
+            ):
+                return "Your refund request is already open."
+            db.execute(
+                e.insert().values(
+                    user_id=self.user_id,
+                    refund_order=oid,
+                    message=f"Refund request for {oid}: {reason[:1000]}",
+                    status="open",
+                    created_at=d.now(),
+                )
             )
-
-        return (
-            "Your refund request has been sent to our support team. "
-            "A team member will contact you shortly with the next steps."
-        )
-
-    def resolve_complaint(self, details: str) -> str:
-        return (
-            "I can help with your complaint. Returns are accepted within 7 days "
-            "for eligible unused items. Share the order ID for order-specific help."
-        )
-
-    def escalate_to_human(self, issue: str) -> str:
-        return (
-            "I can help route refund requests to the support team. "
-            "If you want a refund, please share the order ID."
-        )
+            return "Your refund request has been sent to our support team."
 
     def functions(self):
-        return [
-            self.recommend_products,
-            self.track_order,
-            self.follow_up,
-            self.request_refund,
-            self.resolve_complaint,
-            self.escalate_to_human,
-        ]
+        # The model never receives write capabilities.
+        return [self.recommend_products, self.track_order]
+
+    def command(self, message):
+        match = re.fullmatch(
+            r"(?:please )?(?:i (?:want|need) (?:a )?)?(?:request (?:a )?)?(refund|follow[ -]up|notify me|update me|track)(?: (?:for|on|about))?(?: my)?(?: order)? (ORD\d+)[.!]?",
+            message.strip(),
+            re.I,
+        )
+        if match:
+            action, oid = match.groups()
+            if action.lower() == "refund":
+                return self.request_refund(oid, message)
+            if action.lower() == "track":
+                return self.track_order(oid)
+            return self.follow_up(oid)
+        if re.search(
+            r"\b(policy|eligible|eligibility|how long|when|rules)\b", message, re.I
+        ) and re.search(r"refund|money back", message, re.I):
+            return None
+        if re.search(
+            r"\b(refund|money back|notify me|follow[ -]up|update me)\b", message, re.I
+        ):
+            return 'No action taken. To submit a request, type "refund ORD123" or "notify me ORD123" with your order ID.'
+        if re.search(r"\b(track|order status|where is my order)\b", message, re.I):
+            oid = re.search(r"\bORD\d+\b", message, re.I)
+            return (
+                self.track_order(oid.group()) if oid else "Please share your order ID."
+            )
 
     def local_reply(self, message, context):
-        msg = message.lower()
-        order_match = re.search(r"\bORD\d+\b", message, re.IGNORECASE)
-        order_id = order_match.group(0).upper() if order_match else None
-
-        refund_words = ("refund", "money back", "return my money")
-        follow_words = ("follow up", "follow-up", "notify me", "update me")
-        track_words = ("track", "where is my order", "order status")
-
-        if any(word in msg for word in refund_words):
-            if not order_id:
-                return "Please share your order ID so I can send the refund request to the support team."
-            return self.request_refund(order_id, message)
-
-        if any(word in msg for word in follow_words):
-            if not order_id:
-                return "Please share your order ID so I can follow its status for you."
-            return self.follow_up(order_id)
-
-        if any(word in msg for word in track_words):
-            if not order_id:
-                return "Please share your order ID so I can check monitoring for you."
-            return self.track_order(order_id)
-
-        if "complaint" in msg or "return" in msg:
-            return self.resolve_complaint(message)
-
-        if "human" in msg or "agent" in msg:
-            return self.escalate_to_human(message)
-
+        if re.search("complaint|return|paise|policy|refund|money back", message, re.I):
+            return context
+        if re.search(r"\b(human|agent)\b", message, re.I):
+            return "For refund support, type refund followed by your order ID."
         return self.recommend_products(message) + "\n\n" + context

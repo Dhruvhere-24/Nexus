@@ -288,7 +288,7 @@
    </div>
    <form onsubmit="createAdmin(event)">
     <input id="newAdminId" minlength="3" placeholder="New admin ID" required=""/>
-    <input id="newAdminPass" minlength="4" placeholder="New admin password" required="" type="password"/>
+    <input id="newAdminPass" minlength="10" placeholder="New admin password" required="" type="password"/>
     <button class="primary">
      Create admin →
     </button>
@@ -363,6 +363,7 @@
     </div>
    </article>
   </section>
+  <script src="/static/vendor/markdown-it.min.js"></script>
   <script src="/static/app.js">
   </script>
  </body>

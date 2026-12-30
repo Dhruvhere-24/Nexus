@@ -558,7 +558,9 @@ nav span {
     flex: 1
 }
 
-.chat p {
+.chat > :is(.bot, .user) {
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
     padding: 10px 13px;
     border-radius: 3px;
     max-width: 88%;
@@ -566,9 +568,30 @@ nav span {
     font-size: 13px
 }
 
-.bot {
-    background: #f0ece7
+.chat > .user { margin-left: auto; white-space: pre-wrap }
+.chat .bot { background: #f0ece7; line-height: 1.55 }
+.chat .bot :is(p, ul, ol, pre, blockquote, table) { margin: .65em 0 }
+.chat .bot :is(h1, h2, h3, h4, h5, h6) {
+    font-size: 1.08em;
+    line-height: 1.3;
+    margin: 1em 0 .4em;
 }
+.chat .bot h1 { font-size: 1.25em }
+.chat .bot h2 { font-size: 1.15em }
+.chat .bot :is(ul, ol) { padding-left: 1.55em }
+.chat .bot li + li { margin-top: .25em }
+.chat .bot li::marker { color: #a63756 }
+.chat .bot a { color: #91304e; text-underline-offset: 2px }
+.chat .bot blockquote { border-left: 3px solid var(--pink); padding-left: .8em }
+.chat .bot code { background: #ffffffaa; padding: .1em .3em; border-radius: 3px }
+.chat .bot pre { background: var(--ink); color: white; padding: .8em; border-radius: 5px }
+.chat .bot pre code { background: none; padding: 0 }
+.chat .bot :is(pre, table) { display: block; overflow-x: auto; max-width: 100% }
+.chat .bot table { border-collapse: collapse }
+.chat .bot :is(th, td) { border: 1px solid #cfc6bd; padding: .35em .55em; text-align: left }
+.chat .bot th { background: #ffffffaa }
+.chat .bot > :first-child { margin-top: 0 }
+.chat .bot > :last-child { margin-bottom: 0 }
 
 .user {
     background: #f9dce4;

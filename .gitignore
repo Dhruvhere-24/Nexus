@@ -1,0 +1,8 @@
+.venv/
+.env
+.env.test
+backup-*/
+__pycache__/
+.pytest_cache/
+vector_db/
+*.log

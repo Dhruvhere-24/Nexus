@@ -2,7 +2,47 @@ let products = [];
 let cart = JSON.parse(localStorage.getItem('nexus-cart') || '[]');
 let category = 'all';
 let signupMode = false;
-let session = JSON.parse(localStorage.getItem('nexus-session') || 'null');
+localStorage.removeItem('nexus-session');
+let session = null;
+
+async function api(url, options = {}) {
+    const response = await fetch(url, {
+        ...options, headers: { ...options.headers, 'X-Nexus': '1' }
+    });
+    if (response.status === 401 && session) {
+        session = null;
+        location.reload();
+    }
+    return response;
+}
+
+function downloadLogs() {
+    location.assign('/api/admin/agent-logs/download');
+}
+
+// Only parse assistant output. Keep raw HTML and remote image loading disabled.
+const assistantMarkdown = globalThis.markdownit?.({ html: false, breaks: true })
+    .disable('image');
+if (assistantMarkdown) {
+    assistantMarkdown.validateLink = url => /^https?:\/\//i.test(url);
+    assistantMarkdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
+        tokens[index].attrSet('target', '_blank');
+        tokens[index].attrSet('rel', 'noopener noreferrer');
+        return renderer.renderToken(tokens, index, options);
+    };
+}
+
+function appendChat(chat, role, message) {
+    const bubble = document.createElement(role === 'bot' ? 'div' : 'p');
+    bubble.className = role;
+    if (role === 'bot' && assistantMarkdown) {
+        bubble.innerHTML = assistantMarkdown.render(String(message));
+    } else {
+        bubble.textContent = message;
+    }
+    chat.appendChild(bubble);
+}
+
 
 const categoryNames = {
     all: 'All',
@@ -24,18 +64,18 @@ const money = (amount) =>
     }).format(amount);
 
 function headers() {
-    const baseHeaders = { 'Content-Type': 'application/json' };
-
-    if (session) {
-        baseHeaders.Authorization = `Bearer ${session.token}`;
-    }
-
-    return baseHeaders;
+    return { 'Content-Type': 'application/json' };
 }
 
 async function load() {
-    const response = await fetch('/api/products');
+    const current = await api('/api/auth/session');
+    if (current.ok) session = await current.json();
+    const response = await api('/api/products');
     products = await response.json();
+    cart = cart.flatMap(({product_id, qty}) => {
+        const product = products.find(p => p.product_id === product_id);
+        return product && Number.isInteger(qty) && qty > 0 ? [{...product, qty}] : [];
+    });
 
     renderCategories();
     renderProducts();
@@ -50,7 +90,7 @@ function renderSession() {
     const isAdmin = session && session.role === 'admin';
 
     if (session) {
-        accountButton.innerHTML = `Hello, ${session.user_id}<br><b>My Account · Sign out</b>`;
+        accountButton.innerHTML = `Hello, ${escapeHtml(session.user_id)}<br><b>My Account · Sign out</b>`;
         accountButton.onclick = logout;
         adminPanel.style.display = isAdmin ? 'flex' : 'none';
         opsDashboard.style.display = isAdmin ? 'block' : 'none';
@@ -106,19 +146,19 @@ function renderProducts() {
                     <article class="product">
                         <div class="product-img">
                             <img
-                                src="${product.image_url}?auto=format&fit=crop&w=500&q=80"
-                                alt="${product.product_name}"
+                                src="${escapeHtml(product.image_url)}?auto=format&fit=crop&w=500&q=80"
+                                alt="${escapeHtml(product.product_name)}"
                             >
                         </div>
                         <span class="tag">${discount}% OFF</span>
-                        <h3>${product.product_name}</h3>
-                        <span class="brand-name">${product.brand}</span>
-                        <span class="rating">★ ${product.rating} (${product.total_reviews})</span>
+                        <h3>${escapeHtml(product.product_name)}</h3>
+                        <span class="brand-name">${escapeHtml(product.brand)}</span>
+                        <span class="rating">★ ${escapeHtml(product.rating)} (${escapeHtml(product.total_reviews)})</span>
                         <div class="price">
                             ${money(product.discount_price)}
                             <del>${money(product.price)}</del>
                         </div>
-                        <button class="add" onclick="add('${product.product_id}')">+</button>
+                        <button class="add" data-action="add" data-key="${escapeHtml(product.product_id)}">+</button>
                     </article>
                 `;
             })
@@ -159,13 +199,13 @@ function renderCart() {
                   (item) => `
                     <div class="cart-item">
                         <img
-                            src="${item.image_url}?auto=format&fit=crop&w=150&q=70"
-                            alt="${item.product_name}"
+                            src="${escapeHtml(item.image_url)}?auto=format&fit=crop&w=150&q=70"
+                            alt="${escapeHtml(item.product_name)}"
                         >
                         <div>
-                            <b>${item.product_name}</b>
-                            <small>${item.qty} × ${money(item.discount_price)}</small>
-                            <button onclick="removeItem('${item.product_id}')">Remove</button>
+                            <b>${escapeHtml(item.product_name)}</b>
+                            <small>${escapeHtml(item.qty)} × ${money(item.discount_price)}</small>
+                            <button data-action="removeItem" data-key="${escapeHtml(item.product_id)}">Remove</button>
                         </div>
                     </div>
                 `
@@ -200,7 +240,7 @@ async function checkout() {
         0
     );
 
-    const response = await fetch('/api/checkout', {
+    const response = await api('/api/checkout', {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({ items: cart, total })
@@ -238,12 +278,13 @@ function closeAuth() {
 
 function switchAuth() {
     signupMode = !signupMode;
+    document.querySelector('#authPassword').minLength = signupMode ? 10 : 4;
 
     document.querySelector('#authTitle').textContent = signupMode
         ? 'Create your account'
         : 'Sign in';
     document.querySelector('#authHint').textContent = signupMode
-        ? 'Your Nexus ID will be used to sign in.'
+        ? 'Use a password of at least 10 characters.'
         : 'Access your orders, cart and shopping assistant.';
     document.querySelector('#authSubmit').textContent = signupMode
         ? 'Create account →'
@@ -257,7 +298,7 @@ async function submitAuth(event) {
     event.preventDefault();
 
     const mode = signupMode ? 'signup' : 'login';
-    const response = await fetch(`/api/auth/${mode}`, {
+    const response = await api(`/api/auth/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -274,21 +315,21 @@ async function submitAuth(event) {
     }
 
     session = data;
-    localStorage.setItem('nexus-session', JSON.stringify(data));
+
     closeAuth();
     renderSession();
 }
 
-function logout() {
-    localStorage.removeItem('nexus-session');
-    session = null;
-    renderSession();
+async function logout() {
+    const result = await api('/api/auth/logout', { method: 'POST' });
+    if (result.ok) location.reload();
+    else alert('Sign out failed. Please retry.');
 }
 
 async function createAdmin(event) {
     event.preventDefault();
 
-    const response = await fetch('/api/admin/create', {
+    const response = await api('/api/admin/create', {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({
@@ -319,7 +360,7 @@ async function loadAdminData() {
 
     const [monitoring, knowledge, logs] = await Promise.all(
         endpoints.map((endpoint) =>
-            fetch(endpoint, { headers: headers() }).then((response) => response.json())
+            api(endpoint, { headers: headers() }).then((response) => response.json())
         )
     );
 
@@ -334,9 +375,9 @@ function renderMonitoring(monitoring) {
               .map(
                   (order) => `
                     <div class="data-row">
-                        <b>${order.order_id}</b>
-                        <small>${order.user_id} · ${order.updated_at}</small>
-                        <select onchange="setOrderStatus('${order.order_id}', this.value)">
+                        <b>${escapeHtml(order.order_id)}</b>
+                        <small>${escapeHtml(order.user_id)} · ${escapeHtml(order.updated_at)}</small>
+                        <select data-action="setOrderStatus" data-key="${escapeHtml(order.order_id)}">
                             ${[
                                 'Shipping',
                                 'Out of stock',
@@ -372,13 +413,13 @@ function renderKnowledge(knowledge) {
                     <div class="knowledge-item">
                         <div class="knowledge-file-icon">TXT</div>
                         <div class="knowledge-file-copy">
-                            <b>${item.filename}</b>
-                            <small>${preview}</small>
+                            <b>${escapeHtml(item.filename)}</b>
+                            <small>${escapeHtml(preview)}</small>
                         </div>
                         <button
                             class="knowledge-delete"
-                            onclick="deleteKnowledge('${item.filename}')"
-                            aria-label="Delete ${item.filename}"
+                            data-action="deleteKnowledge" data-key="${escapeHtml(item.filename)}"
+                            aria-label="Delete ${escapeHtml(item.filename)}"
                         >
                             Delete
                         </button>
@@ -395,10 +436,10 @@ function renderAgentLogs(logs) {
               .map(
                   (log) => `
                     <div class="data-row">
-                        <b>${log.role} · ${log.user_id}</b>
-                        <small>${log.created_at}</small>
-                        <br>Q: ${log.query}
-                        <br>A: ${log.reply}
+                        <b>${escapeHtml(log.role)} · ${escapeHtml(log.user_id)}</b>
+                        <small>${escapeHtml(log.created_at)}</small>
+                        <br>Q: ${escapeHtml(log.query)}
+                        <br>A: ${escapeHtml(log.reply)}
                     </div>
                 `
               )
@@ -419,13 +460,9 @@ async function uploadKnowledge(event) {
     const form = new FormData();
     form.append('file', file);
 
-    const authHeaders = session
-        ? { Authorization: `Bearer ${session.token}` }
-        : {};
-
-    const response = await fetch('/api/admin/knowledge/upload', {
+    const response = await api('/api/admin/knowledge/upload', {
         method: 'POST',
-        headers: authHeaders,
+
         body: form
     });
 
@@ -442,7 +479,7 @@ async function uploadKnowledge(event) {
 }
 
 async function setOrderStatus(id, status) {
-    const response = await fetch(`/api/admin/monitoring/${id}`, {
+    const response = await api(`/api/admin/monitoring/${id}`, {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({ status })
@@ -459,7 +496,7 @@ async function setOrderStatus(id, status) {
 async function saveKnowledge(event) {
     event.preventDefault();
 
-    const response = await fetch('/api/admin/knowledge', {
+    const response = await api('/api/admin/knowledge', {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({
@@ -484,7 +521,7 @@ async function deleteKnowledge(name) {
         return;
     }
 
-    const response = await fetch(
+    const response = await api(
         `/api/admin/knowledge/${encodeURIComponent(name)}`,
         {
             method: 'DELETE',
@@ -516,21 +553,17 @@ async function askAI(event) {
     }
 
     if (!session) {
-        chat.innerHTML += `
-            <p class="bot">
-                Please sign in first so I can securely access your orders and personalised tools.
-            </p>
-        `;
+        appendChat(chat, 'bot', 'Please sign in first so I can securely access your orders and personalised tools.');
         chat.scrollTop = chat.scrollHeight;
         openAuth();
         return;
     }
 
-    chat.innerHTML += `<p class="user">${message}</p>`;
+    appendChat(chat, 'user', message);
     input.value = '';
 
     try {
-        const response = await fetch('/api/assistant', {
+        const response = await api('/api/assistant', {
             method: 'POST',
             headers: headers(),
             body: JSON.stringify({ message })
@@ -541,13 +574,9 @@ async function askAI(event) {
             ? data.reply
             : data.detail || 'I could not process that request.';
 
-        chat.innerHTML += `<p class="bot">${reply}</p>`;
+        appendChat(chat, 'bot', reply);
     } catch {
-        chat.innerHTML += `
-            <p class="bot">
-                I cannot reach the Nexus assistant right now. Please try again.
-            </p>
-        `;
+        appendChat(chat, 'bot', 'I cannot reach the Nexus assistant right now. Please try again.');
     }
 
     chat.scrollTop = chat.scrollHeight;
@@ -576,7 +605,7 @@ async function loadNotifications() {
     }
 
     try {
-        const response = await fetch('/api/notifications', {
+        const response = await api('/api/notifications', {
             headers: headers()
         });
         if (!response.ok) {
@@ -591,7 +620,7 @@ async function loadNotifications() {
         unread.forEach((item) => showNotification(item.message));
 
         if (unread.length) {
-            await fetch('/api/notifications/read', {
+            await api('/api/notifications/read', {
                 method: 'POST',
                 headers: headers()
             });
@@ -640,5 +669,19 @@ knowledgeUpload?.addEventListener('change', (event) => {
 });
 
 document.querySelector('#searchInput').addEventListener('input', renderProducts);
+
+document.addEventListener('click', ({target}) => {
+    const button = target.closest('button[data-action]');
+    if (!button) return;
+    const {action, key} = button.dataset;
+    if (action === 'add') add(key);
+    if (action === 'removeItem') removeItem(key);
+    if (action === 'deleteKnowledge') deleteKnowledge(key);
+});
+document.addEventListener('change', ({target}) => {
+    if (target.dataset.action === 'setOrderStatus') {
+        setOrderStatus(target.dataset.key, target.value);
+    }
+});
 
 load();
