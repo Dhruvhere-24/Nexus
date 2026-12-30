@@ -92,19 +92,6 @@ node --test tests/frontend.test.js
 
 The Python suite clears its dedicated nexus_store_test tables before and after each test. Keep that database disposable. Cache the embedding model before running the semantic retrieval test. The frontend tests use Node's built-in test runner.
 
-## Deployment limits and publication
 
-Use one worker for local rate limiting, file locking and embedded Chroma. For public deployment add shared throttling, TLS, request-size limits at the proxy, monitored backups and a privacy review. Model prose can still be wrong. Verify stock, refunds and order state against MariaDB. The strict script policy also blocks the default interactive FastAPI documentation assets. The schema is available at /openapi.json.
-
-Never publish the existing Git history unchanged. Historical account hashes, conversation data and demo credentials must be treated as exposed. Rotate affected credentials and revoke old sessions. Keep a private backup. For a new submission extract the reviewed source-only ZIP into an empty directory, inspect it, then run:
-
-```powershell
-git init
-git add .
-git diff --cached --stat
-git commit -m "Initial Nexus submission"
-```
-
-Do not copy .git or push old branches. For a previously shared repository, coordinate removal with maintainers and collaborators using [GitHub's sensitive-data guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). A new snapshot cannot remove copies already distributed.
 
 **Developed by Dhruv Singh**
